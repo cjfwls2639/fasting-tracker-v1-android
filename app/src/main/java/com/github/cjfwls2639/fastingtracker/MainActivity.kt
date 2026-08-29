@@ -17,6 +17,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.github.cjfwls2639.fastingtracker.network.LoginRequest
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import com.github.cjfwls2639.fastingtracker.data.TokenManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.collectAsState
+
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,7 +29,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             FastingTrackerTheme {
-                LoginScreen()
+                AppScreen()
             }
         }
     }
@@ -38,6 +43,12 @@ fun LoginScreen() {
     var message by remember { mutableStateOf("") }
 
     val coroutineScope = rememberCoroutineScope()
+
+    val context = LocalContext.current
+
+    val tokenManager = remember {
+        TokenManager(context)
+    }
 
     Column(
         modifier = Modifier
@@ -78,8 +89,9 @@ fun LoginScreen() {
                                 password = password
                             )
                         )
+                        tokenManager.saveToken(response.token)
 
-                        message = "로그인 성공\n${response.token}"
+                        message = "로그인 성공"
 
                     } catch (e: Exception) {
                         message = "로그인 실패: ${e.message}"
@@ -93,5 +105,30 @@ fun LoginScreen() {
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(message)
+    }
+}
+@Composable
+fun AppScreen() {
+    val context = LocalContext.current
+
+    val tokenManager = remember {
+        TokenManager(context)
+    }
+
+    val token by tokenManager.token.collectAsState(initial = null)
+
+    if (token == null) {
+        LoginScreen()
+    } else {
+        LoggedInScreen()
+    }
+}
+@Composable
+fun LoggedInScreen() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Text("로그인됨")
     }
 }
