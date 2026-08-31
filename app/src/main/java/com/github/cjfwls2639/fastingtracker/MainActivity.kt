@@ -27,6 +27,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        RetrofitClient.initialize(this)
+
         setContent {
             FastingTrackerTheme {
                 AppScreen()
@@ -107,6 +109,7 @@ fun LoginScreen() {
         Text(message)
     }
 }
+
 @Composable
 fun AppScreen() {
     val context = LocalContext.current
@@ -123,6 +126,7 @@ fun AppScreen() {
         LoggedInScreen()
     }
 }
+
 @Composable
 fun LoggedInScreen() {
     val context = LocalContext.current
@@ -130,6 +134,10 @@ fun LoggedInScreen() {
 
     val tokenManager = remember {
         TokenManager(context)
+    }
+
+    var message by remember {
+        mutableStateOf("")
     }
 
     Column(
@@ -144,11 +152,33 @@ fun LoggedInScreen() {
         Button(
             onClick = {
                 coroutineScope.launch {
-                    tokenManager.clearToken()
+                    try {
+                        val meals = RetrofitClient.mealApi.getMeals()
+
+                        message = "식사 기록 ${meals.size}개 조회 성공"
+                    } catch (e: Exception) {
+                        message = "식사 조회 실패: ${e.message}"
+                    }
                 }
             }
         ) {
+            Text("식사 기록 불러오기")
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Button(
+            onClick = {
+                coroutineScope.launch {
+                    tokenManager.clearToken()
+                }
+            }
+        ){
             Text("로그아웃")
         }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(message)
     }
 }

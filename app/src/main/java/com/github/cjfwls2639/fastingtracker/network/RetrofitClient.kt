@@ -1,5 +1,7 @@
 package com.github.cjfwls2639.fastingtracker.network
 
+import android.content.Context
+import com.github.cjfwls2639.fastingtracker.data.TokenManager
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -7,24 +9,42 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 object RetrofitClient {
 
-    private const val BASE_URL = "http://127.0.0.1:8080"
+    private const val BASE_URL = "http://127.0.0.1:8080/"
 
-    private val loggingInterceptor =
-        HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
-        }
+    private lateinit var retrofit: Retrofit
 
-    private val client =
-        OkHttpClient.Builder()
-            .addInterceptor(loggingInterceptor)
-            .build()
+    fun initialize(context: Context) {
 
-    val authApi: AuthApi by lazy {
-        Retrofit.Builder()
-            .baseUrl(BASE_URL)
-            .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(AuthApi::class.java)
+        val tokenManager = TokenManager(
+            context.applicationContext
+        )
+
+        val authInterceptor =
+            AuthInterceptor(tokenManager)
+
+        val loggingInterceptor =
+            HttpLoggingInterceptor().apply {
+                level = HttpLoggingInterceptor.Level.BODY
+            }
+
+        val client =
+            OkHttpClient.Builder()
+                .addInterceptor(authInterceptor)
+                .addInterceptor(loggingInterceptor)
+                .build()
+
+        retrofit =
+            Retrofit.Builder()
+                .baseUrl(BASE_URL)
+                .client(client)
+                .addConverterFactory(
+                    GsonConverterFactory.create()
+                )
+                .build()
     }
+
+    val authApi: AuthApi
+        get() = retrofit.create(AuthApi::class.java)
+    val mealApi: MealApi
+        get() = retrofit.create(MealApi::class.java)
 }
