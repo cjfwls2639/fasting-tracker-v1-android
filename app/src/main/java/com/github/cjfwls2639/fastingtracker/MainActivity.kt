@@ -125,10 +125,30 @@ fun AppScreen() {
 }
 @Composable
 fun LoggedInScreen() {
-    Box(
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val tokenManager = remember {
+        TokenManager(context)
+    }
+
+    Column(
         modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("로그인됨")
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Button(
+            onClick = {
+                coroutineScope.launch {
+                    tokenManager.clearToken()
+                }
+            }
+        ) {
+            Text("로그아웃")
+        }
     }
 }
