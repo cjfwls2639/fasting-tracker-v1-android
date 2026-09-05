@@ -24,7 +24,7 @@ object RetrofitClient {
 
         val loggingInterceptor =
             HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BODY
+                level = HttpLoggingInterceptor.Level.BASIC
             }
 
         val client =

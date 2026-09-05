@@ -21,6 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import com.github.cjfwls2639.fastingtracker.data.TokenManager
 import androidx.compose.runtime.collectAsState
 import com.github.cjfwls2639.fastingtracker.network.MealRequest
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import java.time.LocalDateTime
 
 
 class MainActivity : ComponentActivity() {
@@ -140,29 +143,135 @@ fun LoggedInScreen() {
         mutableStateOf("")
     }
 
+    var mealType by remember{
+        mutableStateOf("BREAKFAST")
+    }
+
+    var endedAt by remember{
+        mutableStateOf(
+            LocalDateTime.now()
+                .withNano(0)
+                .toString()
+        )
+    }
+
+    var menu by remember{
+        mutableStateOf("")
+    }
+
+    var memo by remember{
+        mutableStateOf("")
+    }
+
+    var mealTypeMenuexpanded by remember{
+        mutableStateOf(false)
+    }
+
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("로그인됨")
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text("식사 종류")
+
+        Box{
+            Button(
+                onClick = {
+                    mealTypeMenuexpanded = true
+                }
+            ) {
+                Text(mealType)
+            }
+            DropdownMenu(
+                expanded = mealTypeMenuexpanded,
+                onDismissRequest = {
+                    mealTypeMenuexpanded = false
+                }
+            ) {
+                val mealTypes = listOf(
+                    "BREAKFAST",
+                    "LUNCH",
+                    "DINNER",
+                    "SNACK",
+                    "OTHER"
+                )
+
+                mealTypes.forEach {type ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(type)
+                        },
+                        onClick = {
+                            mealType = type
+                            mealTypeMenuexpanded = false
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = endedAt,
+            onValueChange = {
+                endedAt = it
+            },
+            label = {
+                ("식사 종류 시간")
+            }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = menu,
+            onValueChange = {
+                menu = it
+            },
+            label = {
+                ("메뉴")
+            }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = memo,
+            onValueChange = {
+                memo = it
+            },
+            label = {
+                ("메모")
+            }
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
 
         Button(
             onClick = {
-                coroutineScope.launch {
+                coroutineScope.launch{
                     try {
-                        val meals = RetrofitClient.mealApi.getMeals()
-
-                        message = "식사 기록 ${meals.size}개 조회 성공"
-                    } catch (e: Exception) {
-                        message = "식사 조회 실패: ${e.message}"
+                        val response =
+                            RetrofitClient.mealApi.createMeal(
+                                MealRequest(
+                                    mealType = mealType,
+                                    endedAt = endedAt,
+                                    menu = menu.ifBlank { null },
+                                    memo = memo.ifBlank { null }
+                                )
+                            )
+                        message = "식사 추가 성공: id=${response.id}"
+                    } catch (e: Exception){
+                        message = "식사 추가 실패: ${e.message}"
                     }
                 }
             }
-        ) {
-            Text("식사 기록 불러오기")
+        ){
+            Text("식사 기록 저장")
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -171,24 +280,15 @@ fun LoggedInScreen() {
             onClick = {
                 coroutineScope.launch {
                     try {
-                        val response = RetrofitClient.mealApi.createMeal(
-                            MealRequest(
-                                mealType = "DINNER",
-                                endedAt = "2026-09-05T18:30:00",
-                                menu = "김치찌개",
-                                memo = "Android 테스트"
-                            )
-                        )
-
-                        message = "식사 추가 성공: id=${response.id}"
-
-                    } catch (e: Exception) {
-                        message = "식사 추가 실패: ${e.message}"
+                        val meals = RetrofitClient.mealApi.getMeals()
+                        message = "식사 기록 ${meals.size}개 조회 성공"
+                    } catch (e: Exception){
+                        message = "식사 조회 실패: ${e.message}"
                     }
                 }
             }
         ) {
-            Text("테스트 식사 추가")
+            Text("식사 기록 불러오기")
         }
 
         Spacer(modifier = Modifier.height(16.dp))
