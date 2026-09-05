@@ -19,8 +19,8 @@ import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import com.github.cjfwls2639.fastingtracker.data.TokenManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.collectAsState
+import com.github.cjfwls2639.fastingtracker.network.MealRequest
 
 
 class MainActivity : ComponentActivity() {
@@ -163,6 +163,32 @@ fun LoggedInScreen() {
             }
         ) {
             Text("식사 기록 불러오기")
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Button(
+            onClick = {
+                coroutineScope.launch {
+                    try {
+                        val response = RetrofitClient.mealApi.createMeal(
+                            MealRequest(
+                                mealType = "DINNER",
+                                endedAt = "2026-09-05T18:30:00",
+                                menu = "김치찌개",
+                                memo = "Android 테스트"
+                            )
+                        )
+
+                        message = "식사 추가 성공: id=${response.id}"
+
+                    } catch (e: Exception) {
+                        message = "식사 추가 실패: ${e.message}"
+                    }
+                }
+            }
+        ) {
+            Text("테스트 식사 추가")
         }
 
         Spacer(modifier = Modifier.height(16.dp))
