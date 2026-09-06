@@ -29,6 +29,16 @@ import kotlin.text.ifBlank
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import java.time.Instant
+import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -206,7 +216,7 @@ fun MealListScreen(
         }
     }
 }
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MealCreateScreen(
     onSaved: () -> Unit,
@@ -222,12 +232,20 @@ fun MealCreateScreen(
         mutableStateOf("BREAKFAST")
     }
 
-    var endedAt by remember{
+    var selectedDateTime by remember{
         mutableStateOf(
             LocalDateTime.now()
+                .withSecond(0)
                 .withNano(0)
-                .toString()
         )
+    }
+
+    var showDatePicker by remember{
+        mutableStateOf(false)
+    }
+
+    var showTimePicker by remember{
+        mutableStateOf(false)
     }
 
     var menu by remember{
@@ -298,15 +316,15 @@ fun MealCreateScreen(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(
-            value = endedAt,
-            onValueChange = {
-                endedAt = it
-            },
-            label = {
-                Text("식사 종료 시간")
+        Button(
+            onClick = {
+                showDatePicker = true
             }
-        )
+        ) { Text(
+            "${selectedDateTime.toLocalDate()} "
+                    + "${selectedDateTime.toLocalTime()}"
+            )
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
@@ -339,7 +357,7 @@ fun MealCreateScreen(
                         RetrofitClient.mealApi.createMeal(
                             MealRequest(
                                 mealType = mealType,
-                                endedAt = endedAt,
+                                endedAt = selectedDateTime.toString(),
                                 menu = menu.ifBlank { null },
                                 memo = memo.ifBlank { null }
                             )
@@ -360,6 +378,90 @@ fun MealCreateScreen(
             Text(message)
         }
     }
+
+    if(showDatePicker) {
+        val datePickerState = rememberDatePickerState()
+
+        DatePickerDialog(
+            onDismissRequest = {
+                showDatePicker = false
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val selectedMillis =
+                            datePickerState.selectedDateMillis
+
+                        if (selectedMillis != null){
+                            val selectedDate =
+                                Instant.ofEpochMilli(selectedMillis)
+                                    .atZone(ZoneId.systemDefault())
+                                    .toLocalDate()
+
+                            selectedDateTime =
+                                selectedDateTime
+                                    .withYear(selectedDate.year)
+                                    .withMonth(selectedDate.monthValue)
+                                    .withDayOfMonth(selectedDate.dayOfMonth)
+
+                            showDatePicker = false
+                            showTimePicker = true
+                        }
+                    }
+                ) {
+                    Text("확인")
+                }
+            }
+        ) {
+            DatePicker(
+                state = datePickerState
+            )
+        }
+    }
+
+    if(showTimePicker){
+        val timePickerState = rememberTimePickerState(
+            initialHour = selectedDateTime.hour,
+            initialMinute = selectedDateTime.minute
+        )
+
+        AlertDialog(
+            onDismissRequest = {
+                showTimePicker = false
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        selectedDateTime =
+                            selectedDateTime
+                                .withHour(timePickerState.hour)
+                                .withMinute(timePickerState.minute)
+                                .withSecond(0)
+                                .withNano(0)
+
+                        showTimePicker = false
+                    }
+                ) {
+                    Text("확인")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showTimePicker = false
+                    }
+                ) {
+                    Text("취소")
+                }
+            },
+            text = {
+                TimePicker(
+                    state = timePickerState
+                )
+            }
+        )
+    }
+
 }
 
 @Composable
