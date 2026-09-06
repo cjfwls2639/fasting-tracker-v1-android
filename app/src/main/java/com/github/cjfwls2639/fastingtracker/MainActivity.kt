@@ -24,9 +24,11 @@ import com.github.cjfwls2639.fastingtracker.data.TokenManager
 import com.github.cjfwls2639.fastingtracker.network.MealRequest
 import com.github.cjfwls2639.fastingtracker.network.MealResponse
 import kotlinx.coroutines.launch
-import org.intellij.lang.annotations.JdkConstants
 import java.time.LocalDateTime
 import kotlin.text.ifBlank
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,7 +135,10 @@ fun AppScreen() {
 }
 
 @Composable
-fun MealListScreen(){
+fun MealListScreen(
+    onCreateClick: () -> Unit,
+    onLogout: () -> Unit
+){
     var message by remember {
         mutableStateOf("")
     }
@@ -149,29 +154,53 @@ fun MealListScreen(){
         }
     }
 
-    Spacer(modifier = Modifier.height(16.dp))
-
-    Text(message)
-
-    Spacer(modifier = Modifier.height(16.dp))
-
-    LazyColumn(
+    Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(250.dp)
+            .fillMaxSize()
+            .padding(24.dp)
     ) {
-        items(meals) { meal ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp)
-            ) {
-                Text("종류: ${meal.mealType}")
-                Text("시간: ${meal.endedAt}")
-                Text("메뉴: ${meal.menu ?: "없음"}")
+        Text("식사 기록")
 
-                if (!meal.memo.isNullOrBlank()){
-                    Text("메모: ${meal.memo}")
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Button(
+            onClick = onCreateClick
+        ) {
+            Text("식사 추가")
+        }
+
+        Button(
+            onClick = onLogout
+        ) {
+            Text("로그아웃")
+        }
+
+        if (message.isNotBlank()){
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(message)
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            items(meals){ meal ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                ) {
+                    Text("종류: ${meal.mealType}")
+                    Text("시간: ${meal.endedAt}")
+                    Text("메뉴: ${meal.menu ?: "없음"}")
+
+                    if(!meal.memo.isNullOrBlank()){
+                        Text("메모: ${meal.memo}")
+                    }
                 }
             }
         }
@@ -179,7 +208,10 @@ fun MealListScreen(){
 }
 
 @Composable
-fun MealCreateScreen(){
+fun MealCreateScreen(
+    onSaved: () -> Unit,
+    onBack: () -> Unit
+){
     val coroutineScope = rememberCoroutineScope()
 
     var message by remember {
@@ -210,86 +242,100 @@ fun MealCreateScreen(){
         mutableStateOf(false)
     }
 
-    Spacer(modifier = Modifier.height(24.dp))
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+    ) {
+        Button(
+            onClick = onBack
+        ) {
+            Text("뒤로")
+        }
 
-    Text("식사 종류")
+        Spacer(modifier = Modifier.height(24.dp))
 
-    Box{
+        Text("식사 추가")
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text("식사 종류")
+
+        Box{
+            Button(
+                onClick = {
+                    mealTypeMenuexpanded = true
+                }
+            ) {
+                Text(mealType)
+            }
+            DropdownMenu(
+                expanded = mealTypeMenuexpanded,
+                onDismissRequest = {
+                    mealTypeMenuexpanded = false
+                }
+            ) {
+                val mealTypes = listOf(
+                    "BREAKFAST",
+                    "LUNCH",
+                    "DINNER",
+                    "SNACK",
+                    "OTHER"
+                )
+
+                mealTypes.forEach {type ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(type)
+                        },
+                        onClick = {
+                            mealType = type
+                            mealTypeMenuexpanded = false
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = endedAt,
+            onValueChange = {
+                endedAt = it
+            },
+            label = {
+                Text("식사 종료 시간")
+            }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = menu,
+            onValueChange = {
+                menu = it
+            },
+            label = {
+                Text("메뉴")
+            }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = memo,
+            onValueChange = {
+                memo = it
+            },
+            label = {
+                Text("메모")
+            }
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
         Button(
             onClick = {
-                mealTypeMenuexpanded = true
-            }
-        ) {
-            Text(mealType)
-        }
-        DropdownMenu(
-            expanded = mealTypeMenuexpanded,
-            onDismissRequest = {
-                mealTypeMenuexpanded = false
-            }
-        ) {
-            val mealTypes = listOf(
-                "BREAKFAST",
-                "LUNCH",
-                "DINNER",
-                "SNACK",
-                "OTHER"
-            )
-
-            mealTypes.forEach {type ->
-                DropdownMenuItem(
-                    text = {
-                        Text(type)
-                    },
-                    onClick = {
-                        mealType = type
-                        mealTypeMenuexpanded = false
-                    }
-                )
-            }
-        }
-    }
-
-    Spacer(modifier = Modifier.height(12.dp))
-    OutlinedTextField(
-        value = endedAt,
-        onValueChange = {
-            endedAt = it
-        },
-        label = {
-            Text("식사 종류 시간")
-        }
-    )
-
-    Spacer(modifier = Modifier.height(12.dp))
-    OutlinedTextField(
-        value = menu,
-        onValueChange = {
-            menu = it
-        },
-        label = {
-            Text("메뉴")
-        }
-    )
-
-    Spacer(modifier = Modifier.height(12.dp))
-    OutlinedTextField(
-        value = memo,
-        onValueChange = {
-            memo = it
-        },
-        label = {
-            Text("메모")
-        }
-    )
-
-    Spacer(modifier = Modifier.height(20.dp))
-
-    Button(
-        onClick = {
-            coroutineScope.launch{
-                try {
-                    val response =
+                coroutineScope.launch{
+                    try {
                         RetrofitClient.mealApi.createMeal(
                             MealRequest(
                                 mealType = mealType,
@@ -298,50 +344,61 @@ fun MealCreateScreen(){
                                 memo = memo.ifBlank { null }
                             )
                         )
-                    message = "식사 추가 성공: id=${response.id}"
-                } catch (e: Exception){
-                    message = "식사 추가 실패: ${e.message}"
+                        onSaved()
+                    } catch (e: Exception){
+                        message = "식사 추가 실패: ${e.message}"
+                    }
                 }
             }
+        ){
+            Text("식사 기록 저장")
         }
-    ){
-        Text("식사 기록 저장")
-    }
 
-    Spacer(modifier = Modifier.height(16.dp))
+        if(message.isNotBlank()){
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(message)
+        }
+    }
 }
 
 @Composable
 fun LoggedInScreen() {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+
     val tokenManager = remember {
         TokenManager(context)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    val navController = rememberNavController()
 
-        Button(
-            onClick = {
-                coroutineScope.launch {
-                    tokenManager.clearToken()
+    NavHost(
+        navController = navController,
+        startDestination = "mealList"
+    ){
+        composable("mealList"){
+            MealListScreen(
+                onCreateClick = {
+                    navController.navigate("mealCreate")
+                },
+                onLogout = {
+                    coroutineScope.launch {
+                        tokenManager.clearToken()
+                    }
                 }
-            }
-        ) {
-            Text("로그아웃")
+            )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
-
-        MealCreateScreen()
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        MealListScreen()
+        composable("mealCreate"){
+            MealCreateScreen(
+                onSaved = {
+                    navController.popBackStack()
+                },
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
     }
 }
