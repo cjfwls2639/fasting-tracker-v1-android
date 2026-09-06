@@ -1,5 +1,6 @@
 package com.github.cjfwls2639.fastingtracker
 
+import android.health.connect.datatypes.MealType
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -39,6 +40,11 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import java.time.Instant
 import java.time.ZoneId
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.font.FontWeight
+import java.time.ZonedDateTime
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -196,20 +202,48 @@ fun MealListScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(meals){ meal ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                ) {
-                    Text("종류: ${meal.mealType}")
-                    Text("시간: ${meal.endedAt}")
-                    Text("메뉴: ${meal.menu ?: "없음"}")
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    elevation = CardDefaults.cardElevation(
+                        defaultElevation = 4.dp
+                    )
+                ){
+                    Column(
+                        modifier = Modifier.padding(vertical = 16.dp)
+                    ) {
+                        Text(
+                            text = mealTypeToKorean(meal.mealType),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
 
-                    if(!meal.memo.isNullOrBlank()){
-                        Text("메모: ${meal.memo}")
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = formatMealDateTime(meal.endedAt),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = meal.menu ?: "메뉴 기록 없음",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+
+                        if(!meal.memo.isNullOrBlank()){
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Text(
+                                text = meal.memo,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
             }
@@ -285,7 +319,7 @@ fun MealCreateScreen(
                     mealTypeMenuexpanded = true
                 }
             ) {
-                Text(mealType)
+                Text(mealTypeToKorean(mealType))
             }
             DropdownMenu(
                 expanded = mealTypeMenuexpanded,
@@ -304,7 +338,7 @@ fun MealCreateScreen(
                 mealTypes.forEach {type ->
                     DropdownMenuItem(
                         text = {
-                            Text(type)
+                            Text(mealTypeToKorean(mealType))
                         },
                         onClick = {
                             mealType = type
@@ -321,8 +355,7 @@ fun MealCreateScreen(
                 showDatePicker = true
             }
         ) { Text(
-            "${selectedDateTime.toLocalDate()} "
-                    + "${selectedDateTime.toLocalTime()}"
+            formatMealDateTime(selectedDateTime.toString())
             )
         }
 
@@ -502,5 +535,33 @@ fun LoggedInScreen() {
                 }
             )
         }
+    }
+}
+
+fun mealTypeToKorean(mealType: String): String{
+    return when (mealType){
+        "BREAKFAST" -> "아침"
+        "LUNCH" -> "점심"
+        "DINNER" -> "저녁"
+        "SNACK" -> "간식"
+        "OTHER" -> "기타"
+        else -> mealType
+    }
+}
+
+fun formatMealDateTime(dateTime: String): String{
+    return try {
+        val parsed = LocalDateTime.parse(dateTime)
+
+        String.format(
+            "%04d.%02d.%02d %02d:%02d",
+            parsed.year,
+            parsed.monthValue,
+            parsed.dayOfMonth,
+            parsed.hour,
+            parsed.minute
+        )
+    } catch (e: Exception){
+        dateTime
     }
 }
