@@ -1,6 +1,5 @@
 package com.github.cjfwls2639.fastingtracker
 
-import android.health.connect.datatypes.MealType
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,18 +17,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import com.github.cjfwls2639.fastingtracker.ui.theme.FastingTrackerTheme
-import com.github.cjfwls2639.fastingtracker.network.LoginRequest
-import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
-import com.github.cjfwls2639.fastingtracker.data.TokenManager
-import com.github.cjfwls2639.fastingtracker.network.MealRequest
-import com.github.cjfwls2639.fastingtracker.network.MealResponse
-import kotlinx.coroutines.launch
-import java.time.LocalDateTime
-import kotlin.text.ifBlank
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -38,13 +25,28 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
-import java.time.Instant
-import java.time.ZoneId
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.text.font.FontWeight
-import java.time.ZonedDateTime
+import com.github.cjfwls2639.fastingtracker.ui.theme.FastingTrackerTheme
+import com.github.cjfwls2639.fastingtracker.network.LoginRequest
+import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
+import com.github.cjfwls2639.fastingtracker.data.TokenManager
+import com.github.cjfwls2639.fastingtracker.network.MealRequest
+import com.github.cjfwls2639.fastingtracker.network.MealResponse
+import kotlinx.coroutines.launch
+import kotlin.text.ifBlank
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.github.cjfwls2639.fastingtracker.network.FastingEndRequest
+import com.github.cjfwls2639.fastingtracker.network.FastingSessionResponse
+import com.github.cjfwls2639.fastingtracker.network.FastingStartRequest
+import retrofit2.HttpException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.LocalDateTime
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -153,7 +155,7 @@ fun AppScreen() {
 @Composable
 fun MealListScreen(
     onCreateClick: () -> Unit,
-    onLogout: () -> Unit
+    onBack: () -> Unit
 ){
     var message by remember {
         mutableStateOf("")
@@ -186,10 +188,12 @@ fun MealListScreen(
         }
 
         Button(
-            onClick = onLogout
+            onClick = onBack
         ) {
-            Text("로그아웃")
+            Text("홈으로")
         }
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         if (message.isNotBlank()){
             Spacer(modifier = Modifier.height(16.dp))
@@ -510,17 +514,27 @@ fun LoggedInScreen() {
 
     NavHost(
         navController = navController,
-        startDestination = "mealList"
+        startDestination = "home"
     ){
-        composable("mealList"){
-            MealListScreen(
-                onCreateClick = {
-                    navController.navigate("mealCreate")
+        composable("home") {
+            HomeScreen(
+                onMealListClick = {
+                    navController.navigate("mealList")
                 },
                 onLogout = {
                     coroutineScope.launch {
                         tokenManager.clearToken()
                     }
+                }
+            )
+        }
+        composable("mealList"){
+            MealListScreen(
+                onCreateClick = {
+                    navController.navigate("mealCreate")
+                },
+                onBack = {
+                    navController.popBackStack()
                 }
             )
         }
@@ -534,6 +548,149 @@ fun LoggedInScreen() {
                     navController.popBackStack()
                 }
             )
+        }
+    }
+}
+
+@Composable
+fun HomeScreen(
+    onMealListClick: () -> Unit,
+    onLogout: () -> Unit
+){
+    val coroutineScope = rememberCoroutineScope()
+
+    var currentFasting by remember{
+        mutableStateOf<FastingSessionResponse?>(null)
+    }
+
+    var message by remember {
+        mutableStateOf("")
+    }
+
+    LaunchedEffect(Unit) {
+        try {
+            currentFasting = RetrofitClient.fastingSessionApi.getCurrentFasting()
+        } catch (e: HttpException){
+            if(e.code() == 409 || e.code() == 404 || e.code() == 400){
+                currentFasting = null
+            } else {
+                message = "단식 상태 조회 실패: ${e.message()}"
+            }
+        } catch (e: Exception){
+            message = "단식 상태 조회 실패: ${e.message}"
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "Fasting Tracker",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(modifier = Modifier.height(40.dp))
+
+        if (currentFasting == null) {
+            Text(
+                text = "현재 단식 중이 아닙니다",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Button(
+                onClick = {
+                    coroutineScope.launch {
+                        try {
+                            val now =
+                                LocalDateTime.now()
+                                    .withNano(0)
+                                    .toString()
+                            currentFasting =
+                                RetrofitClient.fastingSessionApi.startFasting(
+                                    FastingStartRequest(
+                                        startTime = now
+                                    )
+                                )
+                            message = ""
+                        } catch (e: Exception) {
+                            message = "단식 시작 실패: ${e.message}"
+                        }
+                    }
+                }
+            ) {
+                Text("단식 시작")
+            }
+
+        } else {
+            Text(
+                text = "단식 중",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "시작: ${
+                    formatMealDateTime(
+                        currentFasting!!.startTime
+                    )
+                }"
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Button(
+                onClick = {
+                    coroutineScope.launch {
+                        try {
+                            val now =
+                                LocalDateTime.now()
+                                    .withNano(0)
+                                    .toString()
+
+                            RetrofitClient.fastingSessionApi.endFasting(
+                                FastingEndRequest(
+                                    endTime = now
+                                )
+                            )
+
+                            currentFasting = null
+                            message = "단식 종료 완료"
+                        } catch (e: Exception) {
+                            message = "단식 종료 실패: ${e.message}"
+                        }
+                    }
+                }
+            ) {
+                Text("단식 종료")
+            }
+        }
+
+        if (message.isNotBlank()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(message)
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        Button(
+            onClick = onMealListClick
+        ) {
+            Text("식사 기록")
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Button(
+            onClick = onLogout
+        ) {
+            Text("로그아웃")
         }
     }
 }

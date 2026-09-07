@@ -6,6 +6,7 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.create
 
 object RetrofitClient {
 
@@ -47,4 +48,7 @@ object RetrofitClient {
         get() = retrofit.create(AuthApi::class.java)
     val mealApi: MealApi
         get() = retrofit.create(MealApi::class.java)
+
+    val fastingSessionApi: FastingSessionApi
+        get() = retrofit.create(FastingSessionApi::class.java)
 }
