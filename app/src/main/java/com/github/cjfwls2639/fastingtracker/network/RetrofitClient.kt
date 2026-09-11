@@ -42,9 +42,7 @@ object RetrofitClient {
             Retrofit.Builder()
                 .baseUrl(BASE_URL)
                 .client(client)
-                .addConverterFactory
-                .addInterceptor(loggingInterceptor)
-                (
+                .addConverterFactory(
                     GsonConverterFactory.create()
                 )
                 .build()
