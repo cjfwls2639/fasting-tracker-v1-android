@@ -4,5 +4,5 @@ data class FastingSessionResponse (
     val id: Long,
     val startTime: String,
     val endTime: String?,
-    val duratinMinutes: Long?
+    val durationMinutes: Long?
 )

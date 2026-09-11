@@ -9,6 +9,9 @@ interface FastingSessionApi {
     @GET("/fasting-sessions/current")
     suspend fun getCurrentFasting(): FastingSessionResponse
 
+    @GET("/fasting-sessions")
+    suspend fun getFastingSessions(): List<FastingSessionResponse>
+
     @POST("/fasting-sessions")
     suspend fun startFasting(
         @Body request: FastingStartRequest

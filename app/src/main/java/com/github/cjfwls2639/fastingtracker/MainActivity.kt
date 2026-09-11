@@ -49,6 +49,7 @@ import java.time.ZoneId
 import java.time.LocalDateTime
 import java.time.Duration
 import kotlinx.coroutines.delay
+import okhttp3.internal.concurrent.formatDuration
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -523,6 +524,9 @@ fun LoggedInScreen() {
                 onMealListClick = {
                     navController.navigate("mealList")
                 },
+                onFastingHistoryClick = {
+                    navController.navigate("fastingHistory")
+                },
                 onLogout = {
                     coroutineScope.launch {
                         tokenManager.clearToken()
@@ -551,12 +555,21 @@ fun LoggedInScreen() {
                 }
             )
         }
+
+        composable("fastingHistory"){
+            FastingHistoryScreen(
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
     }
 }
 
 @Composable
 fun HomeScreen(
     onMealListClick: () -> Unit,
+    onFastingHistoryClick: () -> Unit,
     onLogout: () -> Unit
 ){
     val coroutineScope = rememberCoroutineScope()
@@ -716,6 +729,12 @@ fun HomeScreen(
             Text("식사 기록")
         }
 
+        Button(
+            onClick = onFastingHistoryClick
+        ) {
+            Text("단식 기록")
+        }
+
         Spacer(modifier = Modifier.height(12.dp))
 
         Button(
@@ -767,4 +786,120 @@ fun formatElapsedTime(totalSeconds: Long): String{
         minutes,
         seconds
     )
+}
+
+@Composable
+fun FastingHistoryScreen(
+    onBack: () -> Unit
+) {
+    var sessions by remember {
+        mutableStateOf<List<FastingSessionResponse>>(emptyList())
+    }
+
+    var message by remember {
+        mutableStateOf("")
+    }
+
+    LaunchedEffect(Unit) {
+        try {
+            sessions = RetrofitClient.fastingSessionApi.getFastingSessions()
+        } catch (e: Exception){
+            message = "단식 기록 조회 실패: ${e.message}"
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+    ) {
+        Button(
+            onClick = onBack
+        ) {
+            Text("홈으로")
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = "단식 기록",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+
+        if (message.isNotBlank()){
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(message)
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(sessions) { session ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    elevation = CardDefaults.cardElevation(
+                        defaultElevation = 4.dp
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Text(
+                            text = formatMealDateTime(session.startTime),
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = "시작: ${
+                                formatMealDateTime(session.startTime)
+                            }"
+                        )
+
+                        Text(
+                            text = if (session.endTime != null){
+                                "종료: ${
+                                    formatMealDateTime(session.endTime)
+                                }"
+                            } else {
+                                "종료: 진행 중"
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = if (session.durationMinutes != null){
+                                "총 단식 시간: ${
+                                    formatDurationMinutes(
+                                        session.durationMinutes
+                                    )
+                                }"
+                            } else {
+                                "현재 진행 중인 단식"
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun formatDurationMinutes(minutes: Long): String{
+    val hours = minutes / 60
+    val remainingMinutes = minutes % 60
+
+    return if (hours > 0){
+        "${hours}시간 ${remainingMinutes}분"
+    } else {
+        "${remainingMinutes}분"
+    }
 }
