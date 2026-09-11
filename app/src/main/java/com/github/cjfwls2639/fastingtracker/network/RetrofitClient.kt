@@ -28,9 +28,13 @@ object RetrofitClient {
                 level = HttpLoggingInterceptor.Level.BASIC
             }
 
+        val unauthorizedInterceptor =
+            UnauthorizedInterceptor(tokenManager)
+
         val client =
             OkHttpClient.Builder()
                 .addInterceptor(authInterceptor)
+                .addInterceptor(unauthorizedInterceptor)
                 .addInterceptor(loggingInterceptor)
                 .build()
 
@@ -38,7 +42,9 @@ object RetrofitClient {
             Retrofit.Builder()
                 .baseUrl(BASE_URL)
                 .client(client)
-                .addConverterFactory(
+                .addConverterFactory
+                .addInterceptor(loggingInterceptor)
+                (
                     GsonConverterFactory.create()
                 )
                 .build()
