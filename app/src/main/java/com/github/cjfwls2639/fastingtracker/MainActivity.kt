@@ -47,6 +47,8 @@ import retrofit2.HttpException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.LocalDateTime
+import java.time.Duration
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -563,8 +565,31 @@ fun HomeScreen(
         mutableStateOf<FastingSessionResponse?>(null)
     }
 
+    var elapsedSeconds by remember {
+        mutableStateOf(0L)
+    }
+
     var message by remember {
         mutableStateOf("")
+    }
+
+    LaunchedEffect(currentFasting){
+        val fasting = currentFasting
+
+        if (fasting != null) {
+            val startTime = LocalDateTime.parse(fasting.startTime)
+
+            while (true){
+                elapsedSeconds = Duration.between(
+                    startTime,
+                    LocalDateTime.now()
+                ).seconds
+
+                delay(1000)
+            }
+        } else {
+            elapsedSeconds = 0L
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -634,6 +659,12 @@ fun HomeScreen(
             )
 
             Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = formatElapsedTime(elapsedSeconds),
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold
+            )
 
             Text(
                 text = "시작: ${
@@ -721,4 +752,19 @@ fun formatMealDateTime(dateTime: String): String{
     } catch (e: Exception){
         dateTime
     }
+}
+
+fun formatElapsedTime(totalSeconds: Long): String{
+    val hours = totalSeconds / 3600
+
+    val minutes = (totalSeconds % 3600) / 60
+
+    val seconds = totalSeconds % 60
+
+    return String.format(
+        "%02d:%02d:%02d",
+        hours,
+        minutes,
+        seconds
+    )
 }
