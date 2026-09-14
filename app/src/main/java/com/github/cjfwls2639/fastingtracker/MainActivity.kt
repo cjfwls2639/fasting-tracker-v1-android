@@ -49,7 +49,6 @@ import java.time.ZoneId
 import java.time.LocalDateTime
 import java.time.Duration
 import kotlinx.coroutines.delay
-import okhttp3.internal.concurrent.formatDuration
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -220,7 +219,7 @@ fun MealListScreen(
                     )
                 ){
                     Column(
-                        modifier = Modifier.padding(vertical = 16.dp)
+                        modifier = Modifier.padding(16.dp)
                     ) {
                         Text(
                             text = mealTypeToKorean(meal.mealType),
@@ -345,7 +344,7 @@ fun MealCreateScreen(
                 mealTypes.forEach {type ->
                     DropdownMenuItem(
                         text = {
-                            Text(mealTypeToKorean(mealType))
+                            Text(mealTypeToKorean(type))
                         },
                         onClick = {
                             mealType = type
@@ -571,205 +570,241 @@ fun HomeScreen(
     onMealListClick: () -> Unit,
     onFastingHistoryClick: () -> Unit,
     onLogout: () -> Unit
-){
+) {
     val coroutineScope = rememberCoroutineScope()
 
-    var currentFasting by remember{
+    var currentFasting by remember {
         mutableStateOf<FastingSessionResponse?>(null)
-    }
-
-    var elapsedSeconds by remember {
-        mutableStateOf(0L)
     }
 
     var message by remember {
         mutableStateOf("")
     }
 
-    LaunchedEffect(currentFasting){
-        val fasting = currentFasting
-
-        if (fasting != null) {
-            val startTime = LocalDateTime.parse(fasting.startTime)
-
-            while (true){
-                elapsedSeconds = Duration.between(
-                    startTime,
-                    LocalDateTime.now()
-                ).seconds
-
-                delay(1000)
-            }
-        } else {
-            elapsedSeconds = 0L
-        }
+    var elapsedSeconds by remember {
+        mutableStateOf(0L)
     }
 
     LaunchedEffect(Unit) {
         try {
-            currentFasting = RetrofitClient.fastingSessionApi.getCurrentFasting()
-        } catch (e: HttpException){
-            if(e.code() == 409 || e.code() == 404 || e.code() == 400){
+            currentFasting =
+                RetrofitClient.fastingSessionApi.getCurrentFasting()
+
+        } catch (e: HttpException) {
+
+            if (e.code() == 400 ||
+                e.code() == 404 ||
+                e.code() == 409
+            ) {
                 currentFasting = null
             } else {
                 message = "단식 상태 조회 실패: ${e.message()}"
             }
-        } catch (e: Exception){
+
+        } catch (e: Exception) {
             message = "단식 상태 조회 실패: ${e.message}"
+        }
+    }
+
+    LaunchedEffect(currentFasting) {
+
+        val fasting = currentFasting
+
+        if (fasting != null) {
+
+            val startTime =
+                LocalDateTime.parse(fasting.startTime)
+
+            while (true) {
+
+                elapsedSeconds =
+                    Duration.between(
+                        startTime,
+                        LocalDateTime.now()
+                    ).seconds
+
+                delay(1000)
+            }
+
+        } else {
+            elapsedSeconds = 0L
         }
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(24.dp)
     ) {
+
         Text(
             text = "Fasting Tracker",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold
         )
 
-        Spacer(modifier = Modifier.height(40.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
-        if (currentFasting == null) {
-            Text(
-                text = "현재 단식 중이 아닙니다",
-                style = MaterialTheme.typography.titleMedium
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            elevation = CardDefaults.cardElevation(
+                defaultElevation = 4.dp
             )
+        ) {
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Button(
-                onClick = {
-                    coroutineScope.launch {
-                        try {
-                            val now =
-                                LocalDateTime.now()
-                                    .withNano(0)
-                                    .toString()
-                            currentFasting =
-                                RetrofitClient.fastingSessionApi.startFasting(
-                                    FastingStartRequest(
-                                        startTime = now
-                                    )
-                                )
-                            message = ""
-                        } catch (e: Exception) {
-                            message = "단식 시작 실패: ${e.message}"
-                        }
-                    }
-                }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("단식 시작")
-            }
 
-        } else {
-            Text(
-                text = "단식 중",
-                style = MaterialTheme.typography.titleMedium
-            )
+                Text(
+                    text = if (currentFasting != null) {
+                        "현재 단식 중"
+                    } else {
+                        "현재 단식 중이 아닙니다"
+                    },
+                    style = MaterialTheme.typography.titleMedium
+                )
 
-            Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
-            Text(
-                text = formatElapsedTime(elapsedSeconds),
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold
-            )
+                Text(
+                    text = formatElapsedTime(elapsedSeconds),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold
+                )
 
-            Text(
-                text = "시작: ${
-                    formatMealDateTime(
-                        currentFasting!!.startTime
+                if (currentFasting != null) {
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "시작 ${formatMealDateTime(currentFasting!!.startTime)}",
+                        style = MaterialTheme.typography.bodyMedium
                     )
-                }"
-            )
+                }
 
-            Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-            Button(
-                onClick = {
-                    coroutineScope.launch {
-                        try {
-                            val now =
-                                LocalDateTime.now()
-                                    .withNano(0)
-                                    .toString()
+                if (currentFasting == null) {
 
-                            RetrofitClient.fastingSessionApi.endFasting(
-                                FastingEndRequest(
-                                    endTime = now
-                                )
-                            )
+                    Button(
+                        onClick = {
+                            coroutineScope.launch {
+                                try {
 
-                            currentFasting = null
-                            message = "단식 종료 완료"
-                        } catch (e: Exception) {
-                            message = "단식 종료 실패: ${e.message}"
+                                    val now =
+                                        LocalDateTime.now()
+                                            .withNano(0)
+                                            .toString()
+
+                                    currentFasting =
+                                        RetrofitClient
+                                            .fastingSessionApi
+                                            .startFasting(
+                                                FastingStartRequest(
+                                                    startTime = now
+                                                )
+                                            )
+
+                                    message = ""
+
+                                } catch (e: Exception) {
+                                    message =
+                                        "단식 시작 실패: ${e.message}"
+                                }
+                            }
                         }
+                    ) {
+                        Text("단식 시작")
+                    }
+
+                } else {
+
+                    Button(
+                        onClick = {
+                            coroutineScope.launch {
+                                try {
+
+                                    val now =
+                                        LocalDateTime.now()
+                                            .withNano(0)
+                                            .toString()
+
+                                    RetrofitClient
+                                        .fastingSessionApi
+                                        .endFasting(
+                                            FastingEndRequest(
+                                                endTime = now
+                                            )
+                                        )
+
+                                    currentFasting = null
+                                    message = "단식을 종료했습니다."
+
+                                } catch (e: Exception) {
+                                    message =
+                                        "단식 종료 실패: ${e.message}"
+                                }
+                            }
+                        }
+                    ) {
+                        Text("단식 종료")
                     }
                 }
-            ) {
-                Text("단식 종료")
             }
         }
 
         if (message.isNotBlank()) {
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(message)
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
 
         Spacer(modifier = Modifier.height(32.dp))
 
-        Button(
-            onClick = onMealListClick
-        ) {
-            Text("식사 기록")
-        }
-
-        Button(
-            onClick = onFastingHistoryClick
-        ) {
-            Text("단식 기록")
-        }
+        Text(
+            text = "기록",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+
+            Button(
+                onClick = onMealListClick,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("식사 기록")
+            }
+
+            Button(
+                onClick = onFastingHistoryClick,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("단식 기록")
+            }
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
         Button(
-            onClick = onLogout
+            onClick = onLogout,
+            modifier = Modifier.fillMaxWidth()
         ) {
             Text("로그아웃")
         }
-    }
-}
-
-fun mealTypeToKorean(mealType: String): String{
-    return when (mealType){
-        "BREAKFAST" -> "아침"
-        "LUNCH" -> "점심"
-        "DINNER" -> "저녁"
-        "SNACK" -> "간식"
-        "OTHER" -> "기타"
-        else -> mealType
-    }
-}
-
-fun formatMealDateTime(dateTime: String): String{
-    return try {
-        val parsed = LocalDateTime.parse(dateTime)
-
-        String.format(
-            "%04d.%02d.%02d %02d:%02d",
-            parsed.year,
-            parsed.monthValue,
-            parsed.dayOfMonth,
-            parsed.hour,
-            parsed.minute
-        )
-    } catch (e: Exception){
-        dateTime
     }
 }
 
@@ -901,5 +936,33 @@ fun formatDurationMinutes(minutes: Long): String{
         "${hours}시간 ${remainingMinutes}분"
     } else {
         "${remainingMinutes}분"
+    }
+}
+
+fun mealTypeToKorean(mealType: String): String {
+    return when (mealType) {
+        "BREAKFAST" -> "아침"
+        "LUNCH" -> "점심"
+        "DINNER" -> "저녁"
+        "SNACK" -> "간식"
+        "OTHER" -> "기타"
+        else -> mealType
+    }
+}
+
+fun formatMealDateTime(dateTime: String): String {
+    return try {
+        val parsed = LocalDateTime.parse(dateTime)
+
+        String.format(
+            "%04d.%02d.%02d %02d:%02d",
+            parsed.year,
+            parsed.monthValue,
+            parsed.dayOfMonth,
+            parsed.hour,
+            parsed.minute
+        )
+    } catch (e: Exception) {
+        dateTime
     }
 }
