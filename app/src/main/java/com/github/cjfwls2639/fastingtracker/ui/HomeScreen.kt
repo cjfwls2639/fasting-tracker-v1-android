@@ -22,6 +22,10 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
+import com.github.cjfwls2639.fastingtracker.service.FastingTimerService
 
 @Composable
 fun HomeScreen(
@@ -30,6 +34,8 @@ fun HomeScreen(
     onLogout: () -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
+
+    val context = LocalContext.current
 
     var currentFasting by remember {
         mutableStateOf<FastingSessionResponse?>(null)
@@ -45,8 +51,23 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) {
         try {
-            currentFasting =
+            val fasting =
                 RetrofitClient.fastingSessionApi.getCurrentFasting()
+
+            currentFasting = fasting
+
+            val serviceIntent =
+                Intent(
+                    context,
+                    FastingTimerService::class.java
+                ).apply {
+                    putExtra(FastingTimerService.EXTRA_START_TIME, fasting.startTime)
+                }
+
+            ContextCompat.startForegroundService(
+                context,
+                serviceIntent
+            )
 
         } catch (e: HttpException) {
 
@@ -167,6 +188,27 @@ fun HomeScreen(
                                                 )
                                             )
 
+                                    val serviceIntent =
+                                        Intent(
+                                            context,
+                                            FastingTimerService::class.java
+                                        ).apply {
+                                            putExtra(
+                                                FastingTimerService.EXTRA_START_TIME,
+                                                currentFasting!!.startTime
+                                            )
+                                        }
+
+                                    ContextCompat.startForegroundService(
+                                        context,
+                                        serviceIntent
+                                    )
+
+                                    ContextCompat.startForegroundService(
+                                        context,
+                                        serviceIntent
+                                    )
+
                                     message = ""
 
                                 } catch (e: Exception) {
@@ -198,6 +240,14 @@ fun HomeScreen(
                                                 endTime = now
                                             )
                                         )
+
+                                    val serviceIntent =
+                                        Intent(
+                                            context,
+                                            FastingTimerService::class.java
+                                        )
+
+                                    context.stopService(serviceIntent)
 
                                     currentFasting = null
                                     message = "단식을 종료했습니다."
