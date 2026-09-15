@@ -1,0 +1,96 @@
+package com.github.cjfwls2639.fastingtracker.navigation
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.github.cjfwls2639.fastingtracker.data.TokenManager
+import com.github.cjfwls2639.fastingtracker.ui.HomeScreen
+import com.github.cjfwls2639.fastingtracker.ui.LoginScreen
+import com.github.cjfwls2639.fastingtracker.ui.fasting.FastingHistoryScreen
+import com.github.cjfwls2639.fastingtracker.ui.meal.MealCreateScreen
+import com.github.cjfwls2639.fastingtracker.ui.meal.MealListScreen
+import kotlinx.coroutines.launch
+
+@Composable
+fun AppScreen() {
+    val context = LocalContext.current
+
+    val tokenManager = remember {
+        TokenManager(context)
+    }
+
+    val token by tokenManager.token.collectAsState(initial = null)
+
+    if (token == null) {
+        LoginScreen()
+    } else {
+        LoggedInScreen()
+    }
+}
+
+
+
+
+@Composable
+fun LoggedInScreen() {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val tokenManager = remember {
+        TokenManager(context)
+    }
+
+    val navController = rememberNavController()
+
+    NavHost(
+        navController = navController,
+        startDestination = "home"
+    ){
+        composable("home") {
+            HomeScreen(
+                onMealListClick = {
+                    navController.navigate("mealList")
+                },
+                onFastingHistoryClick = {
+                    navController.navigate("fastingHistory")
+                },
+                onLogout = {
+                    coroutineScope.launch {
+                        tokenManager.clearToken()
+                    }
+                }
+            )
+        }
+        composable("mealList"){
+            MealListScreen(
+                onCreateClick = {
+                    navController.navigate("mealCreate")
+                },
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable("mealCreate"){
+            MealCreateScreen(
+                onSaved = {
+                    navController.popBackStack()
+                },
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable("fastingHistory"){
+            FastingHistoryScreen(
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+    }
+}
