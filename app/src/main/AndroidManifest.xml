@@ -36,6 +36,20 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="fasting timer with persistent elapsed-time notification" />
         </service>
+        <receiver
+            android:name=".widget.FastingWidgetProvider"
+            android:exported="false">
+
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/fasting_widget_info" />
+
+        </receiver>
     </application>
+
 
 </manifest>

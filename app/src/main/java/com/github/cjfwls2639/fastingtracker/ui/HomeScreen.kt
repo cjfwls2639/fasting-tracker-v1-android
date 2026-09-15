@@ -26,6 +26,7 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalContext
 import com.github.cjfwls2639.fastingtracker.service.FastingTimerService
+import com.github.cjfwls2639.fastingtracker.widget.FastingWidgetProvider
 
 @Composable
 fun HomeScreen(
@@ -204,11 +205,6 @@ fun HomeScreen(
                                         serviceIntent
                                     )
 
-                                    ContextCompat.startForegroundService(
-                                        context,
-                                        serviceIntent
-                                    )
-
                                     message = ""
 
                                 } catch (e: Exception) {
@@ -248,6 +244,12 @@ fun HomeScreen(
                                         )
 
                                     context.stopService(serviceIntent)
+
+                                    FastingWidgetProvider.updateWidget(
+                                        context = context,
+                                        status = "현재 단식 중이 아닙니다",
+                                        timer = "00:00:00"
+                                    )
 
                                     currentFasting = null
                                     message = "단식을 종료했습니다."

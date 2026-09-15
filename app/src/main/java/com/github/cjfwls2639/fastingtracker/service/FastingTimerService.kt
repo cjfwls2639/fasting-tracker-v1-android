@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import java.time.Duration
 import java.time.LocalDateTime
 import kotlinx.coroutines.*
+import com.github.cjfwls2639.fastingtracker.widget.FastingWidgetProvider
 
 class FastingTimerService : Service() {
     companion object{
@@ -57,6 +58,9 @@ class FastingTimerService : Service() {
                     ).seconds
                         .coerceAtLeast(0)
 
+                val formattedTime =
+                    formatElapsedTime(elapsedSeconds)
+
                 val notification =
                     NotificationCompat.Builder(
                         this@FastingTimerService,
@@ -64,7 +68,7 @@ class FastingTimerService : Service() {
                     )
                         .setContentTitle("Fasting Tracker")
                         .setContentText(
-                            "단식 중 ${formatElapsedTime(elapsedSeconds)}"
+                            "단식 중 $formattedTime"
                         )
                         .setSmallIcon(
                             android.R.drawable.ic_lock_idle_alarm
@@ -80,6 +84,12 @@ class FastingTimerService : Service() {
                 notificationManager.notify(
                     NOTIFICATION_ID,
                     notification
+                )
+
+                FastingWidgetProvider.updateWidget(
+                    context = this@FastingTimerService,
+                    status = "단식 중",
+                    timer = formattedTime
                 )
 
                 delay(1000)
