@@ -1,6 +1,7 @@
 package com.github.cjfwls2639.fastingtracker.network
 
 import android.content.Context
+import com.github.cjfwls2639.fastingtracker.BuildConfig
 import com.github.cjfwls2639.fastingtracker.data.TokenManager
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -9,8 +10,6 @@ import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.create
 
 object RetrofitClient {
-
-    private const val BASE_URL = "http://127.0.0.1:8080/"
 
     private lateinit var retrofit: Retrofit
 
@@ -40,7 +39,7 @@ object RetrofitClient {
 
         retrofit =
             Retrofit.Builder()
-                .baseUrl(BASE_URL)
+                .baseUrl(BuildConfig.BASE_URL)
                 .client(client)
                 .addConverterFactory(
                     GsonConverterFactory.create()
