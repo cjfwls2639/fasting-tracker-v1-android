@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.github.cjfwls2639.fastingtracker.analytics.AnalyticsLogger
 import com.github.cjfwls2639.fastingtracker.data.TokenManager
 import com.github.cjfwls2639.fastingtracker.network.LoginRequest
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
@@ -71,6 +72,8 @@ fun LoginScreen() {
                         )
 
                         tokenManager.saveToken(response.token)
+
+                        AnalyticsLogger.logLoginSuccess()
 
                         message = "로그인 성공"
 

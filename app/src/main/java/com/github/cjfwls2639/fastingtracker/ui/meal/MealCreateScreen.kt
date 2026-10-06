@@ -25,6 +25,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlinx.coroutines.launch
+import com.github.cjfwls2639.fastingtracker.analytics.AnalyticsLogger
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -171,6 +172,9 @@ fun MealCreateScreen(
                                 memo = memo.ifBlank { null }
                             )
                         )
+
+                        AnalyticsLogger.logMealCreated()
+
                         onSaved()
                     } catch (e: Exception){
                         message = "식사 추가 실패: ${e.message}"

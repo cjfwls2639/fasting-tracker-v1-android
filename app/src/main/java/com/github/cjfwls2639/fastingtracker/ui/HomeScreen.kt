@@ -27,6 +27,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalContext
 import com.github.cjfwls2639.fastingtracker.service.FastingTimerService
 import com.github.cjfwls2639.fastingtracker.widget.FastingWidgetProvider
+import com.github.cjfwls2639.fastingtracker.analytics.AnalyticsLogger
 
 @Composable
 fun HomeScreen(
@@ -189,6 +190,8 @@ fun HomeScreen(
                                                 )
                                             )
 
+                                    AnalyticsLogger.logFastingStarted()
+
                                     val serviceIntent =
                                         Intent(
                                             context,
@@ -236,6 +239,8 @@ fun HomeScreen(
                                                 endTime = now
                                             )
                                         )
+
+                                    AnalyticsLogger.logFastingEnded()
 
                                     val serviceIntent =
                                         Intent(

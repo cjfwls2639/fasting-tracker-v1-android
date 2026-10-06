@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.github.cjfwls2639.fastingtracker.analytics.AnalyticsLogger
 
 class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         RetrofitClient.initialize(this)
+        AnalyticsLogger.initialize(this)
 
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

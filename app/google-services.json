@@ -1,0 +1,25 @@
+{
+  "project_info": {
+    "project_number": "100000000000",
+    "project_id": "demo-fasting-offline",
+    "storage_bucket": "demo-fasting-offline.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:100000000000:android:0000000000000000000000",
+        "android_client_info": {
+          "package_name": "com.github.cjfwls2639.fastingtracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "DEMO_NOT_A_REAL_KEY"
+        }
+      ],
+      "services": {}
+    }
+  ],
+  "configuration_version": "1"
+}
