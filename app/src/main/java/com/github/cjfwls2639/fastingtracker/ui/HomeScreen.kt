@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.github.cjfwls2639.fastingtracker.service.FastingTimerService
 import com.github.cjfwls2639.fastingtracker.widget.FastingWidgetProvider
 import com.github.cjfwls2639.fastingtracker.analytics.AnalyticsLogger
+import androidx.compose.material3.CircularProgressIndicator
+import java.io.IOException
 
 @Composable
 fun HomeScreen(
@@ -51,8 +53,20 @@ fun HomeScreen(
         mutableStateOf(0L)
     }
 
+    var isInitialLoading by remember {
+        mutableStateOf(true)
+    }
+
+    var isFastingActionInProgress by remember {
+        mutableStateOf(false)
+    }
+
     LaunchedEffect(Unit) {
+
+        isInitialLoading = true
+
         try {
+
             val fasting =
                 RetrofitClient.fastingSessionApi.getCurrentFasting()
 
@@ -63,7 +77,10 @@ fun HomeScreen(
                     context,
                     FastingTimerService::class.java
                 ).apply {
-                    putExtra(FastingTimerService.EXTRA_START_TIME, fasting.startTime)
+                    putExtra(
+                        FastingTimerService.EXTRA_START_TIME,
+                        fasting.startTime
+                    )
                 }
 
             ContextCompat.startForegroundService(
@@ -73,17 +90,38 @@ fun HomeScreen(
 
         } catch (e: HttpException) {
 
-            if (e.code() == 400 ||
+            if (
+                e.code() == 400 ||
                 e.code() == 404 ||
                 e.code() == 409
             ) {
+
                 currentFasting = null
+
+            } else if (e.code() == 401) {
+
+                message =
+                    "로그인이 만료되었습니다. 다시 로그인해주세요."
+
             } else {
-                message = "단식 상태 조회 실패: ${e.message()}"
+
+                message =
+                    "단식 상태를 불러오지 못했습니다."
             }
 
+        } catch (e: IOException) {
+
+            message =
+                "서버에 연결할 수 없습니다. 인터넷 연결을 확인해주세요."
+
         } catch (e: Exception) {
-            message = "단식 상태 조회 실패: ${e.message}"
+
+            message =
+                "단식 상태를 불러오지 못했습니다."
+
+        } finally {
+
+            isInitialLoading = false
         }
     }
 
@@ -108,6 +146,7 @@ fun HomeScreen(
             }
 
         } else {
+
             elapsedSeconds = 0L
         }
     }
@@ -141,21 +180,34 @@ fun HomeScreen(
             ) {
 
                 Text(
-                    text = if (currentFasting != null) {
-                        "현재 단식 중"
-                    } else {
-                        "현재 단식 중이 아닙니다"
-                    },
+                    text =
+                        when {
+                            isInitialLoading ->
+                                "단식 상태 확인 중..."
+
+                            currentFasting != null ->
+                                "현재 단식 중"
+
+                            else ->
+                                "현재 단식 중이 아닙니다"
+                        },
                     style = MaterialTheme.typography.titleMedium
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                Text(
-                    text = formatElapsedTime(elapsedSeconds),
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold
-                )
+                if (isInitialLoading) {
+
+                    CircularProgressIndicator()
+
+                } else {
+
+                    Text(
+                        text = formatElapsedTime(elapsedSeconds),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
                 if (currentFasting != null) {
 
@@ -169,104 +221,221 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                if (currentFasting == null) {
+                if (!isInitialLoading) {
 
-                    Button(
-                        onClick = {
-                            coroutineScope.launch {
-                                try {
+                    if (currentFasting == null) {
 
-                                    val now =
-                                        LocalDateTime.now()
-                                            .withNano(0)
-                                            .toString()
+                        Button(
+                            enabled = !isFastingActionInProgress,
+                            onClick = {
 
-                                    currentFasting =
+                                coroutineScope.launch {
+
+                                    isFastingActionInProgress = true
+                                    message = ""
+
+                                    try {
+
+                                        val now =
+                                            LocalDateTime.now()
+                                                .withNano(0)
+                                                .toString()
+
+                                        val startedFasting =
+                                            RetrofitClient
+                                                .fastingSessionApi
+                                                .startFasting(
+                                                    FastingStartRequest(
+                                                        startTime = now
+                                                    )
+                                                )
+
+                                        currentFasting = startedFasting
+
+                                        AnalyticsLogger.logFastingStarted()
+
+                                        val serviceResult =
+                                            runCatching {
+
+                                                val serviceIntent =
+                                                    Intent(
+                                                        context,
+                                                        FastingTimerService::class.java
+                                                    ).apply {
+                                                        putExtra(
+                                                            FastingTimerService.EXTRA_START_TIME,
+                                                            startedFasting.startTime
+                                                        )
+                                                    }
+
+                                                ContextCompat.startForegroundService(
+                                                    context,
+                                                    serviceIntent
+                                                )
+                                            }
+
+                                        message =
+                                            if (serviceResult.isSuccess) {
+                                                ""
+                                            } else {
+                                                "단식은 시작됐지만 알림을 시작하지 못했습니다."
+                                            }
+
+                                    } catch (e: HttpException) {
+
+                                        message =
+                                            when (e.code()) {
+                                                409 ->
+                                                    "이미 진행 중인 단식이 있습니다."
+
+                                                401 ->
+                                                    "로그인이 만료되었습니다. 다시 로그인해주세요."
+
+                                                in 500..599 ->
+                                                    "서버에 문제가 발생했습니다. 잠시 후 다시 시도해주세요."
+
+                                                else ->
+                                                    "단식을 시작하지 못했습니다."
+                                            }
+
+                                    } catch (e: IOException) {
+
+                                        message =
+                                            "서버에 연결할 수 없습니다. 인터넷 연결을 확인해주세요."
+
+                                    } catch (e: Exception) {
+
+                                        message =
+                                            "단식을 시작하는 중 문제가 발생했습니다."
+
+                                    } finally {
+
+                                        isFastingActionInProgress = false
+                                    }
+                                }
+                            }
+                        ) {
+
+                            if (isFastingActionInProgress) {
+
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Text("시작 중...")
+
+                            } else {
+
+                                Text("단식 시작")
+                            }
+                        }
+
+                    } else {
+
+                        Button(
+                            enabled = !isFastingActionInProgress,
+                            onClick = {
+
+                                coroutineScope.launch {
+
+                                    isFastingActionInProgress = true
+                                    message = ""
+
+                                    try {
+
+                                        val now =
+                                            LocalDateTime.now()
+                                                .withNano(0)
+                                                .toString()
+
                                         RetrofitClient
                                             .fastingSessionApi
-                                            .startFasting(
-                                                FastingStartRequest(
-                                                    startTime = now
+                                            .endFasting(
+                                                FastingEndRequest(
+                                                    endTime = now
                                                 )
                                             )
 
-                                    AnalyticsLogger.logFastingStarted()
+                                        AnalyticsLogger.logFastingEnded()
 
-                                    val serviceIntent =
-                                        Intent(
-                                            context,
-                                            FastingTimerService::class.java
-                                        ).apply {
-                                            putExtra(
-                                                FastingTimerService.EXTRA_START_TIME,
-                                                currentFasting!!.startTime
-                                            )
-                                        }
+                                        currentFasting = null
 
-                                    ContextCompat.startForegroundService(
-                                        context,
-                                        serviceIntent
-                                    )
+                                        val cleanupResult =
+                                            runCatching {
 
-                                    message = ""
+                                                val serviceIntent =
+                                                    Intent(
+                                                        context,
+                                                        FastingTimerService::class.java
+                                                    )
 
-                                } catch (e: Exception) {
-                                    message =
-                                        "단식 시작 실패: ${e.message}"
+                                                context.stopService(serviceIntent)
+
+                                                FastingWidgetProvider.updateWidget(
+                                                    context = context,
+                                                    status = "현재 단식 중이 아닙니다",
+                                                    timer = "00:00:00"
+                                                )
+                                            }
+
+                                        message =
+                                            if (cleanupResult.isSuccess) {
+                                                "단식을 종료했습니다."
+                                            } else {
+                                                "단식은 종료됐지만 알림 갱신에 문제가 발생했습니다."
+                                            }
+
+                                    } catch (e: HttpException) {
+
+                                        message =
+                                            when (e.code()) {
+                                                401 ->
+                                                    "로그인이 만료되었습니다. 다시 로그인해주세요."
+
+                                                in 500..599 ->
+                                                    "서버에 문제가 발생했습니다. 잠시 후 다시 시도해주세요."
+
+                                                else ->
+                                                    "단식을 종료하지 못했습니다."
+                                            }
+
+                                    } catch (e: IOException) {
+
+                                        message =
+                                            "서버에 연결할 수 없습니다. 인터넷 연결을 확인해주세요."
+
+                                    } catch (e: Exception) {
+
+                                        message =
+                                            "단식을 종료하는 중 문제가 발생했습니다."
+
+                                    } finally {
+
+                                        isFastingActionInProgress = false
+                                    }
                                 }
                             }
-                        }
-                    ) {
-                        Text("단식 시작")
-                    }
+                        ) {
 
-                } else {
+                            if (isFastingActionInProgress) {
 
-                    Button(
-                        onClick = {
-                            coroutineScope.launch {
-                                try {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
 
-                                    val now =
-                                        LocalDateTime.now()
-                                            .withNano(0)
-                                            .toString()
+                                Spacer(modifier = Modifier.width(8.dp))
 
-                                    RetrofitClient
-                                        .fastingSessionApi
-                                        .endFasting(
-                                            FastingEndRequest(
-                                                endTime = now
-                                            )
-                                        )
+                                Text("종료 중...")
 
-                                    AnalyticsLogger.logFastingEnded()
+                            } else {
 
-                                    val serviceIntent =
-                                        Intent(
-                                            context,
-                                            FastingTimerService::class.java
-                                        )
-
-                                    context.stopService(serviceIntent)
-
-                                    FastingWidgetProvider.updateWidget(
-                                        context = context,
-                                        status = "현재 단식 중이 아닙니다",
-                                        timer = "00:00:00"
-                                    )
-
-                                    currentFasting = null
-                                    message = "단식을 종료했습니다."
-
-                                } catch (e: Exception) {
-                                    message =
-                                        "단식 종료 실패: ${e.message}"
-                                }
+                                Text("단식 종료")
                             }
                         }
-                    ) {
-                        Text("단식 종료")
                     }
                 }
             }
