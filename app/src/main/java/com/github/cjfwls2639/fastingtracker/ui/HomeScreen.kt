@@ -30,6 +30,7 @@ import com.github.cjfwls2639.fastingtracker.widget.FastingWidgetProvider
 import com.github.cjfwls2639.fastingtracker.analytics.AnalyticsLogger
 import androidx.compose.material3.CircularProgressIndicator
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 
 @Composable
 fun HomeScreen(
@@ -61,9 +62,19 @@ fun HomeScreen(
         mutableStateOf(false)
     }
 
-    LaunchedEffect(Unit) {
+    var isFastingStatusKnown by remember {
+        mutableStateOf(false)
+    }
+
+    var retryCount by remember {
+        mutableIntStateOf(0)
+    }
+
+    LaunchedEffect(retryCount) {
 
         isInitialLoading = true
+        isFastingStatusKnown = false
+        message = ""
 
         try {
 
@@ -71,42 +82,59 @@ fun HomeScreen(
                 RetrofitClient.fastingSessionApi.getCurrentFasting()
 
             currentFasting = fasting
+            isFastingStatusKnown = true
 
-            val serviceIntent =
-                Intent(
+            val serviceResult = runCatching {
+
+                val serviceIntent =
+                    Intent(
+                        context,
+                        FastingTimerService::class.java
+                    ).apply {
+                        putExtra(
+                            FastingTimerService.EXTRA_START_TIME,
+                            fasting.startTime
+                        )
+                    }
+
+                ContextCompat.startForegroundService(
                     context,
-                    FastingTimerService::class.java
-                ).apply {
-                    putExtra(
-                        FastingTimerService.EXTRA_START_TIME,
-                        fasting.startTime
-                    )
-                }
+                    serviceIntent
+                )
+            }
 
-            ContextCompat.startForegroundService(
-                context,
-                serviceIntent
-            )
+            if (serviceResult.isFailure) {
+                message =
+                    "단식 상태는 확인했지만 알림을 시작하지 못했습니다."
+            }
+
+        } catch (e: CancellationException) {
+
+            throw e
 
         } catch (e: HttpException) {
 
-            if (
-                e.code() == 400 ||
-                e.code() == 404 ||
-                e.code() == 409
-            ) {
+            when (e.code()) {
 
-                currentFasting = null
+                400, 404, 409 -> {
+                    currentFasting = null
+                    isFastingStatusKnown = true
+                }
 
-            } else if (e.code() == 401) {
+                401 -> {
+                    message =
+                        "로그인이 만료되었습니다. 다시 로그인해주세요."
+                }
 
-                message =
-                    "로그인이 만료되었습니다. 다시 로그인해주세요."
+                in 500..599 -> {
+                    message =
+                        "서버에 문제가 발생했습니다. 잠시 후 다시 시도해주세요."
+                }
 
-            } else {
-
-                message =
-                    "단식 상태를 불러오지 못했습니다."
+                else -> {
+                    message =
+                        "단식 상태를 불러오지 못했습니다."
+                }
             }
 
         } catch (e: IOException) {
@@ -185,6 +213,9 @@ fun HomeScreen(
                             isInitialLoading ->
                                 "단식 상태 확인 중..."
 
+                            !isFastingStatusKnown ->
+                                "단식 상태 확인 실패"
+
                             currentFasting != null ->
                                 "현재 단식 중"
 
@@ -200,7 +231,7 @@ fun HomeScreen(
 
                     CircularProgressIndicator()
 
-                } else {
+                } else if (isFastingStatusKnown) {
 
                     Text(
                         text = formatElapsedTime(elapsedSeconds),
@@ -209,7 +240,10 @@ fun HomeScreen(
                     )
                 }
 
-                if (currentFasting != null) {
+                if (!isInitialLoading &&
+                    isFastingStatusKnown &&
+                    currentFasting != null
+                ) {
 
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -221,7 +255,18 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                if (!isInitialLoading) {
+                if (!isInitialLoading && !isFastingStatusKnown) {
+
+                    Button(
+                        onClick = {
+                            isInitialLoading = true
+                            retryCount++
+                        }
+                    ) {
+                        Text("다시 시도")
+                    }
+
+                } else if (!isInitialLoading) {
 
                     if (currentFasting == null) {
 

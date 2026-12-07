@@ -16,6 +16,10 @@ import com.github.cjfwls2639.fastingtracker.network.MealResponse
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
 import com.github.cjfwls2639.fastingtracker.util.formatMealDateTime
 import com.github.cjfwls2639.fastingtracker.util.mealTypeToKorean
+import androidx.compose.material3.CircularProgressIndicator
+import kotlinx.coroutines.CancellationException
+import retrofit2.HttpException
+import java.io.IOException
 
 @Composable
 fun MealListScreen(
@@ -29,11 +33,47 @@ fun MealListScreen(
     var meals by remember {
         mutableStateOf<List<MealResponse>>(emptyList())
     }
-    LaunchedEffect(Unit) {
+
+    var isLoading by remember {
+        mutableStateOf(true)
+    }
+
+    var retryCount by remember {
+        mutableIntStateOf(0)
+    }
+
+    LaunchedEffect(retryCount) {
+        isLoading = true
+        message = ""
+
         try {
             meals = RetrofitClient.mealApi.getMeals()
+
+        } catch (e: CancellationException) {
+            throw e
+
+        } catch (e: HttpException) {
+            message = when (e.code()) {
+                401 ->
+                    "로그인이 만료되었습니다. 다시 로그인해주세요."
+
+                in 500..599 ->
+                    "서버에 문제가 발생했습니다."
+
+                else ->
+                    "식사 기록을 불러오지 못했습니다."
+            }
+
+        } catch (e: IOException) {
+            message =
+                "서버에 연결할 수 없습니다. 인터넷 연결을 확인해주세요."
+
         } catch (e: Exception) {
-            message = "식사 조회 실패: ${e.message}"
+            message =
+                "식사 기록 조회 중 문제가 발생했습니다."
+
+        } finally {
+            isLoading = false
         }
     }
 
@@ -60,10 +100,39 @@ fun MealListScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        if (message.isNotBlank()){
-            Spacer(modifier = Modifier.height(16.dp))
+        when {
+            isLoading -> {
+                CircularProgressIndicator()
 
-            Text(message)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text("식사 기록을 불러오는 중...")
+
+                return@Column
+            }
+
+            message.isNotBlank() -> {
+                Text(message)
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Button(
+                    onClick = {
+                        isLoading = true
+                        retryCount++
+                    }
+                ) {
+                    Text("다시 시도")
+                }
+
+                return@Column
+            }
+
+            meals.isEmpty() -> {
+                Text("아직 등록된 식사 기록이 없습니다.")
+
+                return@Column
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
