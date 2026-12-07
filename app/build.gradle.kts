@@ -15,8 +15,10 @@ android {
         applicationId = "com.github.cjfwls2639.fastingtracker"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull
+
+        versionCode = buildNumber?.toInt() ?: 1
+        versionName = buildNumber?.let { "1.0-build.$it" } ?: "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
