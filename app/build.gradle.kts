@@ -26,14 +26,15 @@ android {
             buildConfigField(
                 "String",
                 "BASE_URL",
-                "\"http://127.0.0.1:8080/\""
+                "\"https://api.example.invalid/\""
             )
         }
+
         release {
             buildConfigField(
                 "String",
                 "BASE_URL",
-                "\"http://api.example.invalid/\""
+                "\"https://api.example.invalid/\""
             )
             optimization {
                 enable = false
