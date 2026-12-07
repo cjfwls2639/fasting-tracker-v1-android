@@ -21,6 +21,16 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = System.getenv("ANDROID_KEYSTORE_PATH")?.let { file(it) }
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = "fasting-tracker"
+            keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            storeType = "PKCS12"
+        }
+    }
+
     buildTypes {
         debug {
             buildConfigField(
@@ -31,11 +41,14 @@ android {
         }
 
         release {
+            signingConfig = signingConfigs.getByName("release")
+
             buildConfigField(
                 "String",
                 "BASE_URL",
                 "\"https://api.example.invalid/\""
             )
+
             optimization {
                 enable = false
             }
@@ -73,6 +86,7 @@ dependencies {
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("androidx.datastore:datastore-preferences:1.2.1")
     implementation("androidx.navigation:navigation-compose:2.10.0")
+    implementation("androidx.fragment:fragment:1.8.9")
 
     //Firebase
     implementation(platform("com.google.firebase:firebase-bom:34.19.0"))
