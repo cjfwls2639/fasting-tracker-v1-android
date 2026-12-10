@@ -1,5 +1,6 @@
 package com.github.cjfwls2639.fastingtracker.network
 
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.POST
 
@@ -9,4 +10,15 @@ interface AuthApi {
     suspend fun login(
         @Body request: LoginRequest
     ): LoginResponse
+
+    @POST("/users")
+    suspend fun signup(
+        @Body request: SignupRequest
+    ): Response<Void>
 }
+
+data class SignupRequest(
+    val email: String,
+    val password: String,
+    val nickname: String
+)

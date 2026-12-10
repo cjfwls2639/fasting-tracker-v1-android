@@ -1,19 +1,27 @@
 package com.github.cjfwls2639.fastingtracker.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.github.cjfwls2639.fastingtracker.analytics.AnalyticsLogger
 import com.github.cjfwls2639.fastingtracker.data.TokenManager
 import com.github.cjfwls2639.fastingtracker.network.LoginRequest
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
+import com.github.cjfwls2639.fastingtracker.network.SignupRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.material3.CircularProgressIndicator
 import retrofit2.HttpException
@@ -25,6 +33,21 @@ fun LoginScreen() {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    var showSignup by remember { mutableStateOf(false) }
+
+    if (showSignup) {
+        SignupScreen(
+            initialEmail = email,
+            onBack = { showSignup = false },
+            onSignupSuccess = { registeredEmail ->
+                email = registeredEmail
+                password = ""
+                message = "회원가입이 완료되었습니다. 로그인해주세요."
+                showSignup = false
+            }
+        )
+        return
+    }
 
     val coroutineScope = rememberCoroutineScope()
 
@@ -146,8 +169,145 @@ fun LoginScreen() {
             }
         }
 
+        TextButton(
+            enabled = !isLoggingIn,
+            onClick = {
+                message = ""
+                showSignup = true
+            }
+        ) {
+            Text("회원가입")
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(message)
+    }
+}
+
+@Composable
+private fun SignupScreen(
+    initialEmail: String,
+    onBack: () -> Unit,
+    onSignupSuccess: (String) -> Unit
+) {
+    var email by remember { mutableStateOf(initialEmail) }
+    var nickname by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var isSigningUp by remember { mutableStateOf(false) }
+
+    val coroutineScope = rememberCoroutineScope()
+
+    BackHandler {
+        if (!isSigningUp) {
+            onBack()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("회원가입")
+
+        OutlinedTextField(
+            value = email,
+            onValueChange = { email = it },
+            label = { Text("이메일") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            enabled = !isSigningUp
+        )
+
+        OutlinedTextField(
+            value = nickname,
+            onValueChange = { nickname = it },
+            label = { Text("닉네임") },
+            singleLine = true,
+            enabled = !isSigningUp
+        )
+
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("비밀번호") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            visualTransformation = PasswordVisualTransformation(),
+            enabled = !isSigningUp
+        )
+
+        Button(
+            enabled = !isSigningUp,
+            onClick = {
+                if (isSigningUp) return@Button
+
+                val signupEmail = email.trim()
+                val signupNickname = nickname.trim()
+                if (signupEmail.isBlank() || signupNickname.isBlank() || password.isBlank()) {
+                    message = "이메일, 닉네임, 비밀번호를 모두 입력해주세요."
+                    return@Button
+                }
+
+                val request = SignupRequest(
+                    email = signupEmail,
+                    password = password,
+                    nickname = signupNickname
+                )
+
+                isSigningUp = true
+                message = ""
+                coroutineScope.launch {
+                    try {
+                        val response = RetrofitClient.authApi.signup(request)
+                        if (response.isSuccessful) {
+                            onSignupSuccess(signupEmail)
+                        } else {
+                            response.errorBody()?.close()
+                            message = when (response.code()) {
+                                400, 422 -> "입력한 회원가입 정보를 확인해주세요."
+                                409 -> "이미 가입된 정보가 있는지 확인해주세요."
+                                in 500..599 -> "서버에 문제가 발생했습니다. 잠시 후 다시 시도해주세요."
+                                else -> "회원가입에 실패했습니다. 잠시 후 다시 시도해주세요."
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: IOException) {
+                        message = "서버에 연결할 수 없습니다. 인터넷 연결을 확인해주세요."
+                    } catch (e: Exception) {
+                        message = "회원가입 중 문제가 발생했습니다."
+                    } finally {
+                        isSigningUp = false
+                    }
+                }
+            }
+        ) {
+            if (isSigningUp) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Text(if (isSigningUp) "가입 중..." else "가입하기")
+        }
+
+        TextButton(
+            enabled = !isSigningUp,
+            onClick = onBack
+        ) {
+            Text("로그인으로 돌아가기")
+        }
+
+        if (message.isNotEmpty()) {
+            Text(message)
+        }
     }
 }
