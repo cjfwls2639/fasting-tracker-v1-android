@@ -11,11 +11,20 @@ interface AuthApi {
         @Body request: LoginRequest
     ): LoginResponse
 
+    @POST("/login/google")
+    suspend fun loginWithGoogle(
+        @Body request: GoogleLoginRequest
+    ): LoginResponse
+
     @POST("/users")
     suspend fun signup(
         @Body request: SignupRequest
     ): Response<Void>
 }
+
+data class GoogleLoginRequest(
+    val idToken: String
+)
 
 data class SignupRequest(
     val email: String,

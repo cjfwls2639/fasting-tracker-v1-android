@@ -26,6 +26,19 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.CircularProgressIndicator
 import retrofit2.HttpException
 import java.io.IOException
+import android.content.MutableContextWrapper
+import androidx.compose.material3.OutlinedButton
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import com.github.cjfwls2639.fastingtracker.R
+import com.github.cjfwls2639.fastingtracker.network.GoogleLoginRequest
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import androidx.compose.ui.res.stringResource
 
 @Composable
 fun LoginScreen() {
@@ -34,6 +47,9 @@ fun LoginScreen() {
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var showSignup by remember { mutableStateOf(false) }
+    var isLoggingIn by remember { mutableStateOf(false) }
+    var isGoogleLoggingIn by remember { mutableStateOf(false) }
+    val isAuthBusy = isLoggingIn || isGoogleLoggingIn
 
     if (showSignup) {
         SignupScreen(
@@ -52,12 +68,12 @@ fun LoginScreen() {
     val coroutineScope = rememberCoroutineScope()
 
     val context = LocalContext.current
+    val googleWebClientId = stringResource(R.string.google_web_client_id)
 
     val tokenManager = remember {
         TokenManager(context)
     }
 
-    var isLoggingIn by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -75,7 +91,7 @@ fun LoginScreen() {
             value = email,
             onValueChange = { email = it },
             label = { Text("이메일") },
-            enabled = !isLoggingIn
+            enabled = !isAuthBusy
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -85,13 +101,13 @@ fun LoginScreen() {
             onValueChange = { password = it },
             label = { Text("비밀번호") },
             visualTransformation = PasswordVisualTransformation(),
-            enabled = !isLoggingIn
+            enabled = !isAuthBusy
         )
 
         Spacer(modifier = Modifier.height(24.dp))
 
         Button(
-            enabled = !isLoggingIn,
+            enabled = !isAuthBusy,
             onClick = {
 
                 if (email.isBlank() || password.isBlank()) {
@@ -99,6 +115,7 @@ fun LoginScreen() {
                 } else {
 
                     coroutineScope.launch {
+                        if (isLoggingIn || isGoogleLoggingIn) return@launch
 
                         isLoggingIn = true
                         message = ""
@@ -169,8 +186,69 @@ fun LoginScreen() {
             }
         }
 
+        OutlinedButton(
+            enabled = !isAuthBusy,
+            onClick = {
+                coroutineScope.launch {
+                    if (isLoggingIn || isGoogleLoggingIn) return@launch
+
+                    isGoogleLoggingIn = true
+                    message = ""
+
+                    try {
+                        val googleOption = GetSignInWithGoogleOption.Builder(googleWebClientId).build()
+
+                        val request = GetCredentialRequest.Builder()
+                            .addCredentialOption(googleOption)
+                            .build()
+
+                        val credential = CredentialManager.create(context)
+                            .getCredential(
+                                context = MutableContextWrapper(context),
+                                request = request
+                            )
+                            .credential
+
+                        if (credential !is CustomCredential ||
+                            credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                        ) {
+                            message = "Google 로그인 정보를 가져오지 못했습니다."
+                            return@launch
+                        }
+
+                        val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+                        val response = RetrofitClient.authApi.loginWithGoogle(
+                            GoogleLoginRequest(idToken)
+                        )
+
+                        tokenManager.saveToken(response.token)
+                        AnalyticsLogger.logLoginSuccess()
+                        message = "로그인 성공"
+                    } catch (_: GetCredentialCancellationException) {
+                        // 사용자가 계정 선택을 닫으면 로그인 화면으로 돌아간다.
+                    } catch (_: GetCredentialException) {
+                        message = "Google 계정을 선택할 수 없습니다."
+                    } catch (_: GoogleIdTokenParsingException) {
+                        message = "Google 로그인 정보를 읽을 수 없습니다."
+                    } catch (e: HttpException) {
+                        message = when (e.code()) {
+                            409 -> "이미 가입된 이메일입니다. 이메일과 비밀번호로 로그인해주세요."
+                            400, 401 -> "서버에서 Google 로그인 정보를 확인하지 못했습니다."
+                            else -> "Google 로그인에 실패했습니다. 잠시 후 다시 시도해주세요."
+                        }
+                    } catch (_: IOException) {
+                        message = "연결 상태를 확인하고 다시 시도해주세요."
+                    } finally {
+                        isGoogleLoggingIn = false
+                    }
+                }
+            }
+        ) {
+            Text(if (isGoogleLoggingIn) "Google 로그인 중..." else "Google 계정으로 로그인")
+        }
+
         TextButton(
-            enabled = !isLoggingIn,
+            enabled = !isAuthBusy,
             onClick = {
                 message = ""
                 showSignup = true
