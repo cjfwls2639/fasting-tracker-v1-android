@@ -7,10 +7,10 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
-import retrofit2.create
 import java.io.IOException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+
 
 object RetrofitClient {
 
@@ -79,6 +79,7 @@ object RetrofitClient {
         }
     }
 
+
     val authApi: AuthApi
         get() = publicAuthApi
     val mealApi: MealApi
@@ -86,4 +87,22 @@ object RetrofitClient {
 
     val fastingSessionApi: FastingSessionApi
         get() = retrofit.create(FastingSessionApi::class.java)
+
+    suspend fun logout(tokenManager: TokenManager) {
+        val session = tokenManager.readSession() ?: return
+
+        try {
+            val refreshToken = session.refreshToken
+            if (!refreshToken.isNullOrBlank()) {
+                authApi.logout(RefreshTokenRequest(refreshToken)).errorBody()?.close()
+            }
+        } catch (_: IOException) {
+            // 서버에 연결할 수 없어도 이 기기에서는 로그아웃한다.
+        } finally {
+            withContext(NonCancellable) {
+                tokenManager.clearLoggedOutSession(session)
+            }
+        }
+    }
+
 }
