@@ -1,34 +1,25 @@
 package com.github.cjfwls2639.fastingtracker.network
 
 import com.github.cjfwls2639.fastingtracker.data.TokenManager
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.Response
 
+internal class RequestSession(val id: String?)
 class AuthInterceptor(
     private val tokenManager: TokenManager
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val session = runBlocking { tokenManager.readSession() }
+            ?: return chain.proceed(request)
 
-        val token = runBlocking {
-            tokenManager.token.first()
-        }
+        val authenticatedRequest = request.newBuilder()
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .tag(RequestSession::class.java, RequestSession(session.id))
+            .build()
 
-        val originalRequest = chain.request()
-
-        val request = if (token != null) {
-            originalRequest.newBuilder()
-                .addHeader(
-                    "Authorization",
-                    "Bearer $token"
-                )
-                .build()
-        } else {
-            originalRequest
-        }
-
-        return chain.proceed(request)
+        return chain.proceed(authenticatedRequest)
     }
 }

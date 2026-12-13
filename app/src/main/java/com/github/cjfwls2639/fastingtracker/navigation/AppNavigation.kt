@@ -12,6 +12,7 @@ import com.github.cjfwls2639.fastingtracker.ui.fasting.FastingHistoryScreen
 import com.github.cjfwls2639.fastingtracker.ui.meal.MealCreateScreen
 import com.github.cjfwls2639.fastingtracker.ui.meal.MealListScreen
 import kotlinx.coroutines.launch
+import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
 
 @Composable
 fun AppScreen() {
@@ -58,7 +59,7 @@ fun LoggedInScreen() {
                 },
                 onLogout = {
                     coroutineScope.launch {
-                        tokenManager.clearToken()
+                        RetrofitClient.logout(tokenManager)
                     }
                 }
             )

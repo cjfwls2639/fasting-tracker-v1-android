@@ -130,7 +130,7 @@ fun LoginScreen() {
                                     )
                                 )
 
-                            tokenManager.saveToken(response.token)
+                            tokenManager.saveToken(response.token, response.refreshToken)
 
                             AnalyticsLogger.logLoginSuccess()
 
@@ -221,7 +221,7 @@ fun LoginScreen() {
                             GoogleLoginRequest(idToken)
                         )
 
-                        tokenManager.saveToken(response.token)
+                        tokenManager.saveToken(response.token, response.refreshToken)
                         AnalyticsLogger.logLoginSuccess()
                         message = "로그인 성공"
                     } catch (_: GetCredentialCancellationException) {

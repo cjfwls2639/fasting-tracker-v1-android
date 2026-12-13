@@ -8,10 +8,14 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.create
+import java.io.IOException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 object RetrofitClient {
 
     private lateinit var retrofit: Retrofit
+    private lateinit var publicAuthApi: AuthApi
 
     fun initialize(context: Context) {
 
@@ -27,8 +31,19 @@ object RetrofitClient {
                 level = HttpLoggingInterceptor.Level.BASIC
             }
 
-        val unauthorizedInterceptor =
-            UnauthorizedInterceptor(tokenManager)
+        val authClient = OkHttpClient.Builder()
+            .retryOnConnectionFailure(false)
+            .addInterceptor(loggingInterceptor)
+            .build()
+
+        publicAuthApi = Retrofit.Builder()
+            .baseUrl(BuildConfig.BASE_URL)
+            .client(authClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(AuthApi::class.java)
+
+        val unauthorizedInterceptor = UnauthorizedInterceptor(tokenManager, publicAuthApi)
 
         val client =
             OkHttpClient.Builder()
@@ -45,10 +60,27 @@ object RetrofitClient {
                     GsonConverterFactory.create()
                 )
                 .build()
+
+        suspend fun logout(tokenManager: TokenManager) {
+            val session = tokenManager.readSession() ?: return
+
+            try {
+                val refreshToken = session.refreshToken
+                if (!refreshToken.isNullOrBlank()) {
+                    authApi.logout(RefreshTokenRequest(refreshToken)).errorBody()?.close()
+                }
+            } catch (_: IOException) {
+                // 서버에 연결할 수 없어도 이 기기에서는 로그아웃한다.
+            } finally {
+                withContext(NonCancellable) {
+                    tokenManager.clearLoggedOutSession(session)
+                }
+            }
+        }
     }
 
     val authApi: AuthApi
-        get() = retrofit.create(AuthApi::class.java)
+        get() = publicAuthApi
     val mealApi: MealApi
         get() = retrofit.create(MealApi::class.java)
 
