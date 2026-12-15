@@ -20,6 +20,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import kotlinx.coroutines.CancellationException
 import retrofit2.HttpException
 import java.io.IOException
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import kotlinx.coroutines.launch
 
 @Composable
 fun MealListScreen(
@@ -40,6 +43,16 @@ fun MealListScreen(
 
     var retryCount by remember {
         mutableIntStateOf(0)
+    }
+
+    val coroutineScope = rememberCoroutineScope()
+
+    var mealToDelete by remember {
+        mutableStateOf<MealResponse?>(null)
+    }
+
+    var isDeleting by remember {
+        mutableStateOf(false)
     }
 
     LaunchedEffect(retryCount) {
@@ -182,9 +195,60 @@ fun MealListScreen(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
+                        TextButton(
+                            enabled = !isDeleting,
+                            onClick = { mealToDelete = meal }
+                        ) {
+                            Text("삭제")
+                        }
                     }
                 }
             }
         }
+    }
+    val selectedMeal = mealToDelete
+    if (selectedMeal != null) {
+        AlertDialog(
+            onDismissRequest = { mealToDelete = null },
+            title = { Text("식사 기록을 삭제할까요?") },
+            text = {
+                Text(formatMealDateTime(selectedMeal.endedAt))
+            },
+            dismissButton = {
+                TextButton(onClick = { mealToDelete = null }) {
+                    Text("취소")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isDeleting,
+                    onClick = delete@{
+                        if (isDeleting) return@delete
+
+                        mealToDelete = null
+                        isDeleting = true
+                        message = ""
+
+                        coroutineScope.launch {
+                            try {
+                                val response = RetrofitClient.mealApi.deleteMeal(selectedMeal.id)
+                                if (response.isSuccessful) {
+                                    meals = meals.filterNot { it.id == selectedMeal.id }
+                                } else {
+                                    response.errorBody()?.close()
+                                    message = "식사 기록을 삭제하지 못했어요."
+                                }
+                            } catch (_: IOException) {
+                                message = "서버에 연결할 수 없어요. 다시 시도해 주세요."
+                            } finally {
+                                isDeleting = false
+                            }
+                        }
+                    }
+                ) {
+                    Text("삭제")
+                }
+            }
+        )
     }
 }
