@@ -20,6 +20,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import kotlinx.coroutines.CancellationException
 import retrofit2.HttpException
 import java.io.IOException
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import kotlinx.coroutines.launch
 
 @Composable
 fun FastingHistoryScreen(
@@ -39,6 +42,20 @@ fun FastingHistoryScreen(
 
     var retryCount by remember {
         mutableIntStateOf(0)
+    }
+
+    val coroutineScope = rememberCoroutineScope()
+
+    var sessionToDelete by remember {
+        mutableStateOf<FastingSessionResponse?>(null)
+    }
+
+    var isDeleting by remember {
+        mutableStateOf(false)
+    }
+
+    var deleteError by remember {
+        mutableStateOf("")
     }
 
     LaunchedEffect(retryCount) {
@@ -185,9 +202,109 @@ fun FastingHistoryScreen(
                                 "현재 진행 중인 단식"
                             }
                         )
+
+                        if (session.endTime != null) {
+                            TextButton(
+                                enabled = !isDeleting,
+                                onClick = {
+                                    sessionToDelete = session
+                                    deleteError = ""
+                                }
+                            ) {
+                                Text("삭제")
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    val selectedSession = sessionToDelete
+
+    if (selectedSession != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isDeleting) {
+                    sessionToDelete = null
+                }
+            },
+            title = {
+                Text("단식 기록을 삭제할까요?")
+            },
+            text = {
+                Column {
+                    Text(
+                        formatMealDateTime(
+                            selectedSession.startTime
+                        )
+                    )
+
+                    Text("삭제한 기록은 복구할 수 없습니다.")
+
+                    if (deleteError.isNotBlank()) {
+                        Text(deleteError)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isDeleting,
+                    onClick = {
+                        sessionToDelete = null
+                    }
+                ) {
+                    Text("취소")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isDeleting,
+                    onClick = delete@{
+                        if (isDeleting) return@delete
+
+                        isDeleting = true
+                        deleteError = ""
+
+                        coroutineScope.launch {
+                            try {
+                                val response =
+                                    RetrofitClient.fastingSessionApi
+                                        .deleteFastingSession(
+                                            selectedSession.id.toLong()
+                                        )
+
+                                if (response.isSuccessful) {
+                                    sessions = sessions.filterNot {
+                                        it.id == selectedSession.id
+                                    }
+
+                                    sessionToDelete = null
+
+                                } else {
+                                    response.errorBody()?.close()
+
+                                    deleteError = when (response.code()) {
+                                        401 -> "로그인이 만료되었습니다."
+                                        404 -> "단식 기록을 찾을 수 없습니다."
+                                        409 -> "진행 중인 단식은 삭제할 수 없습니다."
+                                        else -> "삭제에 실패했습니다."
+                                    }
+                                }
+
+                            } catch (e: IOException) {
+                                deleteError = "서버에 연결할 수 없습니다."
+                            } finally {
+                                isDeleting = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        if (isDeleting) "삭제 중..." else "삭제"
+                    )
+                }
+            }
+        )
     }
 }

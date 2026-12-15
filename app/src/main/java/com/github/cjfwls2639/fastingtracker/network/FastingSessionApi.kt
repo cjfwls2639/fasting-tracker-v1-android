@@ -4,6 +4,9 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.Response
+import retrofit2.http.DELETE
+import retrofit2.http.Path
 
 interface FastingSessionApi {
     @GET("/fasting-sessions/current")
@@ -21,4 +24,9 @@ interface FastingSessionApi {
     suspend fun endFasting(
         @Body request: FastingEndRequest
     ): FastingSessionResponse
+
+    @DELETE("/fasting-sessions/{id}")
+    suspend fun deleteFastingSession(
+        @Path("id") id: Long
+    ): Response<Void>
 }
