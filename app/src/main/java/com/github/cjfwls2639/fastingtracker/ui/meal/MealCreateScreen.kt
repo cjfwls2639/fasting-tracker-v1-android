@@ -23,7 +23,6 @@ import com.github.cjfwls2639.fastingtracker.util.formatMealDateTime
 import com.github.cjfwls2639.fastingtracker.util.mealTypeToKorean
 import java.time.Instant
 import java.time.LocalDateTime
-import java.time.ZoneId
 import kotlinx.coroutines.launch
 import com.github.cjfwls2639.fastingtracker.analytics.AnalyticsLogger
 import androidx.activity.compose.BackHandler
@@ -36,7 +35,8 @@ import java.io.IOException
 @Composable
 fun MealCreateScreen(
     onSaved: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    mealId: Long? = null
 ){
     val coroutineScope = rememberCoroutineScope()
 
@@ -84,6 +84,37 @@ fun MealCreateScreen(
         mutableStateOf(false)
     }
 
+    val isEditing = mealId != null
+
+    var isLoading by remember(mealId) {
+        mutableStateOf(isEditing)
+    }
+
+    var loadFailed by remember(mealId) {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(mealId) {
+        if (mealId != null) {
+            try {
+                val meal = RetrofitClient.mealApi.getMeal(mealId)
+
+                mealType = meal.mealType
+                selectedDateTime = LocalDateTime.parse(meal.endedAt)
+                menu = meal.menu.orEmpty()
+                memo = meal.memo.orEmpty()
+
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loadFailed = true
+                message = "식사 정보를 불러오지 못했습니다."
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -98,7 +129,17 @@ fun MealCreateScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Text("식사 추가")
+        Text(if (isEditing) "식사 수정" else "식사 추가")
+
+        if (isLoading) {
+            Text("식사 정보를 불러오는 중입니다.")
+            return@Column
+        }
+
+        if (loadFailed) {
+            Text(message)
+            return@Column
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -181,66 +222,54 @@ fun MealCreateScreen(
         Button(
             enabled = !isSaving,
             onClick = {
-                if (!isSaving) {
-                    isSaving = true
-                    message = ""
+                if (isSaving) return@Button
 
-                    coroutineScope.launch {
-                        try {
-                            RetrofitClient.mealApi.createMeal(
-                                MealRequest(
-                                    mealType = mealType,
-                                    endedAt = selectedDateTime.toString(),
-                                    menu = menu.ifBlank { null },
-                                    memo = memo.ifBlank { null }
-                                )
-                            )
+                isSaving = true
+                message = ""
 
-                        } catch (e: CancellationException) {
-                            throw e
+                coroutineScope.launch {
+                    try {
+                        val request = MealRequest(
+                            mealType = mealType,
+                            endedAt = selectedDateTime.toString(),
+                            menu = menu.ifBlank { null },
+                            memo = memo.ifBlank { null }
+                        )
 
-                        } catch (e: HttpException) {
-                            message = when (e.code()) {
-                                400 ->
-                                    "입력한 식사 정보를 확인해주세요."
-
-                                401 ->
-                                    "로그인이 만료되었습니다. 다시 로그인해주세요."
-
-                                in 500..599 ->
-                                    "서버에 문제가 발생했습니다. 잠시 후 다시 시도해주세요."
-
-                                else ->
-                                    "식사 기록을 저장하지 못했습니다."
-                            }
-
-                            return@launch
-
-                        } catch (e: IOException) {
-                            message =
-                                "서버에 연결할 수 없습니다. 인터넷 연결을 확인해주세요."
-
-                            return@launch
-
-                        } catch (e: Exception) {
-                            message =
-                                "식사 기록 저장 중 문제가 발생했습니다."
-
-                            return@launch
-
-                        } finally {
-                            isSaving = false
-                        }
-
-                        runCatching {
+                        if (mealId == null) {
+                            RetrofitClient.mealApi.createMeal(request)
                             AnalyticsLogger.logMealCreated()
+                        } else {
+                            RetrofitClient.mealApi.updateMeal(
+                                mealId,
+                                request
+                            )
                         }
 
                         onSaved()
+
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        message = if (isEditing) {
+                            "식사 수정에 실패했습니다."
+                        } else {
+                            "식사 추가에 실패했습니다."
+                        }
+                    } finally {
+                        isSaving = false
                     }
                 }
             }
         ) {
+            Text(
+                when {
+                    isSaving -> "저장 중..."
+                    isEditing -> "수정 완료"
+                    else -> "식사 기록 저장"
+                }
+            )
+
             if (isSaving) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
@@ -263,7 +292,13 @@ fun MealCreateScreen(
     }
 
     if(showDatePicker) {
-        val datePickerState = rememberDatePickerState()
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = selectedDateTime
+                .toLocalDate()
+                .atStartOfDay(java.time.ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli()
+        )
 
         DatePickerDialog(
             onDismissRequest = {
@@ -278,7 +313,7 @@ fun MealCreateScreen(
                         if (selectedMillis != null){
                             val selectedDate =
                                 Instant.ofEpochMilli(selectedMillis)
-                                    .atZone(ZoneId.systemDefault())
+                                    .atZone(java.time.ZoneOffset.UTC)
                                     .toLocalDate()
 
                             selectedDateTime =

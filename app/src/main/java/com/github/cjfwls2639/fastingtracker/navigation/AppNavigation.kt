@@ -13,6 +13,8 @@ import com.github.cjfwls2639.fastingtracker.ui.meal.MealCreateScreen
 import com.github.cjfwls2639.fastingtracker.ui.meal.MealListScreen
 import kotlinx.coroutines.launch
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 
 @Composable
 fun AppScreen() {
@@ -30,9 +32,6 @@ fun AppScreen() {
         LoggedInScreen()
     }
 }
-
-
-
 
 @Composable
 fun LoggedInScreen() {
@@ -64,10 +63,13 @@ fun LoggedInScreen() {
                 }
             )
         }
-        composable("mealList"){
+        composable("mealList") {
             MealListScreen(
                 onCreateClick = {
                     navController.navigate("mealCreate")
+                },
+                onEditClick = { mealId ->
+                    navController.navigate("mealEdit/$mealId")
                 },
                 onBack = {
                     navController.popBackStack()
@@ -77,6 +79,30 @@ fun LoggedInScreen() {
 
         composable("mealCreate"){
             MealCreateScreen(
+                onSaved = {
+                    navController.popBackStack()
+                },
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(
+            route = "mealEdit/{mealId}",
+            arguments = listOf(
+                navArgument("mealId") {
+                    type = NavType.LongType
+                }
+            )
+        ) { backStackEntry ->
+
+            val mealId = requireNotNull(
+                backStackEntry.arguments
+            ).getLong("mealId")
+
+            MealCreateScreen(
+                mealId = mealId,
                 onSaved = {
                     navController.popBackStack()
                 },

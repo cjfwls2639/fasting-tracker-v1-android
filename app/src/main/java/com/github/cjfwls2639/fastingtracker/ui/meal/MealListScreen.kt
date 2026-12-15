@@ -27,8 +27,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun MealListScreen(
     onCreateClick: () -> Unit,
+    onEditClick: (Long) -> Unit,
     onBack: () -> Unit
-){
+) {
     var message by remember {
         mutableStateOf("")
     }
@@ -196,6 +197,14 @@ fun MealListScreen(
                             )
                         }
                         TextButton(
+                            onClick = {
+                                onEditClick(meal.id)
+                            },
+                            enabled = !isDeleting
+                        ) {
+                            Text("수정")
+                        }
+                        TextButton(
                             enabled = !isDeleting,
                             onClick = { mealToDelete = meal }
                         ) {
@@ -219,6 +228,7 @@ fun MealListScreen(
                     Text("취소")
                 }
             },
+
             confirmButton = {
                 TextButton(
                     enabled = !isDeleting,
