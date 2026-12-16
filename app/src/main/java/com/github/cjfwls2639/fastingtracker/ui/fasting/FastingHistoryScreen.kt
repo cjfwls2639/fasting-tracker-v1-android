@@ -50,6 +50,10 @@ fun FastingHistoryScreen(
         mutableStateOf<FastingSessionResponse?>(null)
     }
 
+    var sessionToEdit by remember {
+        mutableStateOf<FastingSessionResponse?>(null)
+    }
+
     var isDeleting by remember {
         mutableStateOf(false)
     }
@@ -204,20 +208,51 @@ fun FastingHistoryScreen(
                         )
 
                         if (session.endTime != null) {
-                            TextButton(
-                                enabled = !isDeleting,
-                                onClick = {
-                                    sessionToDelete = session
-                                    deleteError = ""
+                            Row {
+                                TextButton(
+                                    enabled = !isDeleting,
+                                    onClick = {
+                                        sessionToEdit = session
+                                    }
+                                ) {
+                                    Text("수정")
                                 }
-                            ) {
-                                Text("삭제")
+
+                                TextButton(
+                                    enabled = !isDeleting,
+                                    onClick = {
+                                        sessionToDelete = session
+                                        deleteError = ""
+                                    }
+                                ) {
+                                    Text("삭제")
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    sessionToEdit?.let { selected ->
+        FastingEditDialog(
+            session = selected,
+            onDismiss = {
+                sessionToEdit = null
+            },
+            onSaved = { updated ->
+                sessions = sessions.map {
+                    if (it.id == updated.id) {
+                        updated
+                    } else {
+                        it
+                    }
+                }
+
+                sessionToEdit = null
+            }
+        )
     }
 
     val selectedSession = sessionToDelete

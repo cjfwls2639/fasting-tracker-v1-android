@@ -8,6 +8,11 @@ import retrofit2.Response
 import retrofit2.http.DELETE
 import retrofit2.http.Path
 
+data class FastingUpdateRequest(
+    val startTime: String,
+    val endTime: String
+)
+
 interface FastingSessionApi {
     @GET("/fasting-sessions/current")
     suspend fun getCurrentFasting(): FastingSessionResponse
@@ -29,4 +34,10 @@ interface FastingSessionApi {
     suspend fun deleteFastingSession(
         @Path("id") id: Long
     ): Response<Void>
+
+    @PUT("/fasting-sessions/{id}")
+    suspend fun updateFastingSession(
+        @Path("id") id: Long,
+        @Body request: FastingUpdateRequest
+    ): FastingSessionResponse
 }
