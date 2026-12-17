@@ -17,6 +17,11 @@ interface AuthApi {
         @Body request: GoogleLoginRequest
     ): LoginResponse
 
+    @POST("/login/google/link")
+    suspend fun linkGoogle(
+        @Body request: GoogleLinkRequest
+    ): LoginResponse
+
     @POST("/users")
     suspend fun signup(
         @Body request: SignupRequest
@@ -31,6 +36,12 @@ interface AuthApi {
 
 data class GoogleLoginRequest(
     val idToken: String
+)
+
+class GoogleLinkRequest(
+    val idToken: String,
+    val password: String,
+    val confirmed: Boolean
 )
 
 data class SignupRequest(

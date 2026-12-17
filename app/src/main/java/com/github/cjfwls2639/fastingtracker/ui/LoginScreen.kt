@@ -49,7 +49,8 @@ fun LoginScreen() {
     var showSignup by remember { mutableStateOf(false) }
     var isLoggingIn by remember { mutableStateOf(false) }
     var isGoogleLoggingIn by remember { mutableStateOf(false) }
-    val isAuthBusy = isLoggingIn || isGoogleLoggingIn
+    var pendingGoogleLink by remember { mutableStateOf<GoogleIdTokenCredential?>(null) }
+    val isAuthBusy = isLoggingIn || isGoogleLoggingIn || pendingGoogleLink != null
 
     if (showSignup) {
         SignupScreen(
@@ -74,6 +75,13 @@ fun LoginScreen() {
         TokenManager(context)
     }
 
+    pendingGoogleLink?.let { google ->
+        GoogleLinkDialog(
+            google = google,
+            tokenManager = tokenManager,
+            onDismiss = { pendingGoogleLink = null }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -115,7 +123,7 @@ fun LoginScreen() {
                 } else {
 
                     coroutineScope.launch {
-                        if (isLoggingIn || isGoogleLoggingIn) return@launch
+                        if (isLoggingIn || isGoogleLoggingIn || pendingGoogleLink != null) return@launch
 
                         isLoggingIn = true
                         message = ""
@@ -190,7 +198,7 @@ fun LoginScreen() {
             enabled = !isAuthBusy,
             onClick = {
                 coroutineScope.launch {
-                    if (isLoggingIn || isGoogleLoggingIn) return@launch
+                    if (isLoggingIn || isGoogleLoggingIn || pendingGoogleLink != null) return@launch
 
                     isGoogleLoggingIn = true
                     message = ""
@@ -216,10 +224,18 @@ fun LoginScreen() {
                             return@launch
                         }
 
-                        val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                        val response = RetrofitClient.authApi.loginWithGoogle(
-                            GoogleLoginRequest(idToken)
-                        )
+                        val google = GoogleIdTokenCredential.createFrom(credential.data)
+                        val response = try {
+                            RetrofitClient.authApi.loginWithGoogle(
+                                GoogleLoginRequest(google.idToken)
+                            )
+                        } catch (e: HttpException) {
+                            if (e.code() != 409) throw e
+                            e.response()?.errorBody()?.close()
+                            password = ""
+                            pendingGoogleLink = google
+                            return@launch
+                        }
 
                         tokenManager.saveToken(response.token, response.refreshToken)
                         AnalyticsLogger.logLoginSuccess()
@@ -232,7 +248,6 @@ fun LoginScreen() {
                         message = "Google 로그인 정보를 읽을 수 없습니다."
                     } catch (e: HttpException) {
                         message = when (e.code()) {
-                            409 -> "이미 가입된 이메일입니다. 이메일과 비밀번호로 로그인해주세요."
                             400, 401 -> "서버에서 Google 로그인 정보를 확인하지 못했습니다."
                             else -> "Google 로그인에 실패했습니다. 잠시 후 다시 시도해주세요."
                         }
