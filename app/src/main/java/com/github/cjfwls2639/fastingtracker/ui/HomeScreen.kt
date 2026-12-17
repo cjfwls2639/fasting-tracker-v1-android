@@ -369,5 +369,5 @@ private fun recentEntries(
             rows.add(Entry(session.id, end, false, duration.ifBlank { "종료된 단식" }, interval))
         }
     }
-    return rows.sortedByDescending { it.at }.take(3)
+    return rows.sortedByDescending { it.at }.take(6)
 }
