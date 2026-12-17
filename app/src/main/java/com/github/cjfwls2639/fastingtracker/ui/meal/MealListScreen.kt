@@ -97,70 +97,75 @@ fun MealListScreen(
             verticalAlignment = Alignment.CenterVertically) {
             Text("식사 기록", Modifier.weight(1f),
                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Button(onClick = onCreateClick, enabled = !isDeleting, shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
-                LakeIcon(R.drawable.lake_plus, size = 19)
-                Spacer(Modifier.width(4.dp))
-                Text("식사 추가", fontSize = 15.sp)
-            }
         }
-        when {
-            isLoading -> {
-                CircularProgressIndicator()
+        Column(Modifier.weight(1f).fillMaxWidth()) contents@{
+            when {
+                isLoading -> {
+                    CircularProgressIndicator()
 
-                Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                Text("식사 기록을 불러오는 중...")
+                    Text("식사 기록을 불러오는 중...")
 
-                return@Column
-            }
+                    return@contents
+                }
 
-            message.isNotBlank() -> {
-                Text(message)
+                message.isNotBlank() -> {
+                    Text(message)
 
-                Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                Button(
-                    onClick = {
-                        isLoading = true
-                        retryCount++
+                    Button(
+                        onClick = {
+                            isLoading = true
+                            retryCount++
+                        }
+                    ) {
+                        Text("다시 시도")
                     }
-                ) {
-                    Text("다시 시도")
+
+                    return@contents
                 }
 
-                return@Column
-            }
+                meals.isEmpty() -> {
+                    Text("아직 등록된 식사 기록이 없습니다.")
 
-            meals.isEmpty() -> {
-                Text("아직 등록된 식사 기록이 없습니다.")
-
-                return@Column
-            }
-        }
-
-        val days = remember(meals) {
-            meals.sortedByDescending { it.endedAt }.groupBy { timestamp(it.endedAt)?.toLocalDate() }
-        }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
-            days.forEach { (date, records) ->
-                item { DayHeading(date?.atStartOfDay()?.dayLabel() ?: "날짜 미상") }
-                items(records, key = { it.id }) { meal ->
-                    val type = mealTypeToKorean(meal.mealType)
-                    val menu = meal.menu?.takeIf { it.isNotBlank() }
-                    RecordRow(
-                        meal = true,
-                        title = menu ?: type,
-                        subtitle = listOfNotNull(
-                            type.takeIf { menu != null }, meal.memo?.takeIf { it.isNotBlank() }
-                        ).joinToString(" · "),
-                        time = timestamp(meal.endedAt)?.display("HH:mm").orEmpty(),
-                        enabled = !isDeleting,
-                        edit = { onEditClick(meal.id) },
-                        delete = { mealToDelete = meal }
-                    )
+                    return@contents
                 }
             }
+
+            val days = remember(meals) {
+                meals.sortedByDescending { it.endedAt }.groupBy { timestamp(it.endedAt)?.toLocalDate() }
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
+                days.forEach { (date, records) ->
+                    item { DayHeading(date?.atStartOfDay()?.dayLabel() ?: "날짜 미상") }
+                    items(records, key = { it.id }) { meal ->
+                        val type = mealTypeToKorean(meal.mealType)
+                        val menu = meal.menu?.takeIf { it.isNotBlank() }
+                        RecordRow(
+                            meal = true,
+                            title = menu ?: type,
+                            subtitle = listOfNotNull(
+                                type.takeIf { menu != null }, meal.memo?.takeIf { it.isNotBlank() }
+                            ).joinToString(" · "),
+                            time = timestamp(meal.endedAt)?.display("HH:mm").orEmpty(),
+                            enabled = !isDeleting,
+                            edit = { onEditClick(meal.id) },
+                            delete = { mealToDelete = meal }
+                        )
+                    }
+                }
+            }
+        }
+        Button(
+            onClick = onCreateClick, enabled = !isDeleting,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 56.dp),
+            shape = MaterialTheme.shapes.medium
+        ) {
+            LakeIcon(R.drawable.lake_plus, size = 20)
+            Spacer(Modifier.width(6.dp))
+            Text("식사 추가", fontSize = 16.sp)
         }
     }
     val selectedMeal = mealToDelete

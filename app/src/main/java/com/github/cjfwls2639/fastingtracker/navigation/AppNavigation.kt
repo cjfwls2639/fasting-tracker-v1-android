@@ -1,6 +1,9 @@
 package com.github.cjfwls2639.fastingtracker.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import com.github.cjfwls2639.fastingtracker.ui.FastingFlow
+import com.github.cjfwls2639.fastingtracker.ui.FastingSheet
 import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,12 +57,26 @@ fun LoggedInScreen() {
 
     val navController = rememberNavController()
 
-    var changingFast by remember { mutableStateOf(false) }
+    val flow = remember(navController, coroutineScope) {
+        FastingFlow(
+            context = context.applicationContext,
+            scope = coroutineScope,
+            goHome = {
+                if (navController.currentDestination?.route != "home") {
+                    navController.popBackStack("home", false)
+                }
+            },
+            addAfterEnd = { navController.navigate("mealAfterFast") { launchSingleTop = true } }
+        )
+    }
+    val editMeal: (Long) -> Unit = { id ->
+        navController.navigate("mealEdit/$id") { launchSingleTop = true }
+    }
     val entry by navController.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tabs = listOf(
-        Triple("home", "홈", R.drawable.lake_home),
         Triple("mealList", "식사 기록", R.drawable.lake_fork),
+        Triple("home", "홈", R.drawable.lake_home),
         Triple("fastingHistory", "단식 기록", R.drawable.lake_watch)
     )
     val logout: () -> Unit = {
@@ -72,19 +89,33 @@ fun LoggedInScreen() {
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
             composable("home") {
-                HomeScreen(
-                    onBusy = { changingFast = it },
-                    onAddMeal = { navController.navigate("mealCreate") { launchSingleTop = true } },
-                    onLogout = logout
-                )
+                key(flow.revision) {
+                    HomeScreen(
+                        flow = flow,
+                        onAddMeal = { navController.navigate("mealCreate") { launchSingleTop = true } },
+                        onEditMeal = editMeal,
+                        onLogout = logout
+                    )
+                }
             }
             composable("mealList") {
                 MealListScreen(
                     onCreateClick = { navController.navigate("mealCreate") { launchSingleTop = true } },
-                    onEditClick = { mealId -> navController.navigate("mealEdit/$mealId") }
+                    onEditClick = editMeal
                 )
             }
             composable("mealCreate") {
+                MealCreateScreen(
+                    onSaved = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                    onCreated = { saved ->
+                        navController.popBackStack()
+                        flow.mealCreated(saved)
+                    }
+                )
+            }
+            // The user just ended a fast. Do not immediately offer to restart it.
+            composable("mealAfterFast") {
                 MealCreateScreen(
                     onSaved = { navController.popBackStack() },
                     onBack = { navController.popBackStack() }
@@ -100,7 +131,9 @@ fun LoggedInScreen() {
                     onBack = { navController.popBackStack() }
                 )
             }
-            composable("fastingHistory") { FastingHistoryScreen(onLogout = logout) }
+            composable("fastingHistory") {
+                key(flow.revision) { FastingHistoryScreen(flow = flow, onLogout = logout) }
+            }
         }
         if (tabs.any { it.first == route }) {
             NavigationBar(
@@ -111,7 +144,7 @@ fun LoggedInScreen() {
                 tabs.forEach { (target, label, iconId) ->
                     NavigationBarItem(
                         selected = route == target,
-                        enabled = !changingFast,
+                        enabled = !flow.busy,
                         onClick = {
                             if (route != target) {
                                 navController.navigate(target) {
@@ -127,4 +160,22 @@ fun LoggedInScreen() {
             }
         }
     }
+    BackHandler(enabled = flow.busy) { }
+    if (flow.busy) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = false, dismissOnClickOutside = false
+            )
+        ) {
+            Surface(shape = MaterialTheme.shapes.medium) {
+                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Text("단식 상태 확인 중…")
+                }
+            }
+        }
+    }
+    FastingSheet(flow)
 }

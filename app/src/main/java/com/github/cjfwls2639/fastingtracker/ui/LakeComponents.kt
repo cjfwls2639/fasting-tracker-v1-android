@@ -1,6 +1,7 @@
 package com.github.cjfwls2639.fastingtracker.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -86,7 +87,11 @@ internal fun RecordRow(
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 78.dp)
+            .then(if (edit != null) Modifier.clickable(
+                enabled = enabled, onClickLabel = "$title 수정", onClick = edit
+            ) else Modifier)
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
@@ -105,6 +110,9 @@ internal fun RecordRow(
             }
         }
         if (time.isNotBlank()) Text(time, style = MaterialTheme.typography.bodyLarge)
+        if (edit != null && delete == null) {
+            Text("›", Modifier.padding(start = 8.dp), color = colors.onSurfaceVariant, fontSize = 22.sp)
+        }
         if (edit != null && delete != null) {
             var open by remember { mutableStateOf(false) }
             Box {

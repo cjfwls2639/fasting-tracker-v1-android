@@ -27,7 +27,8 @@ import androidx.compose.material3.TextButton
 import kotlinx.coroutines.launch
 
 @Composable
-fun FastingHistoryScreen(
+internal fun FastingHistoryScreen(
+    flow: FastingFlow,
     onLogout: () -> Unit
 ) {
     var sessions by remember {
@@ -105,7 +106,7 @@ fun FastingHistoryScreen(
             verticalAlignment = Alignment.CenterVertically) {
             Text("단식 기록", Modifier.weight(1f),
                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            AccountMenu(onLogout, enabled = !isDeleting)
+            AccountMenu(onLogout, enabled = !isDeleting && !flow.busy)
         }
         when {
             isLoading -> {
@@ -148,6 +149,9 @@ fun FastingHistoryScreen(
                 .groupBy { timestamp(it.endTime)?.toLocalDate() }
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
+            if (sessions.isEmpty()) {
+                item { Text("아직 등록된 단식 기록이 없습니다.") }
+            }
             if (current != null) {
                 item {
                     androidx.compose.material3.Surface(
@@ -193,6 +197,16 @@ fun FastingHistoryScreen(
                     )
                 }
             }
+        }
+        Button(
+            onClick = { flow.toggle(current) },
+            enabled = !flow.busy && !isDeleting,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 56.dp),
+            shape = MaterialTheme.shapes.medium
+        ) {
+            LakeIcon(if (current == null) R.drawable.lake_play else R.drawable.lake_stop, size = 18)
+            Spacer(Modifier.width(6.dp))
+            Text(if (current == null) "지금 단식 시작" else "단식 종료", fontSize = 16.sp)
         }
     }
     sessionToEdit?.let { selected ->
