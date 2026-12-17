@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
+import com.github.cjfwls2639.fastingtracker.R
+import com.github.cjfwls2639.fastingtracker.ui.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -26,7 +28,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun FastingHistoryScreen(
-    onBack: () -> Unit
+    onLogout: () -> Unit
 ) {
     var sessions by remember {
         mutableStateOf<List<FastingSessionResponse>>(emptyList())
@@ -98,25 +100,13 @@ fun FastingHistoryScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp)
-    ) {
-        Button(
-            onClick = onBack
-        ) {
-            Text("홈으로")
+    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 84.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("단식 기록", Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            AccountMenu(onLogout, enabled = !isDeleting)
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = "단식 기록",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-
         when {
             isLoading -> {
                 CircularProgressIndicator()
@@ -152,89 +142,59 @@ fun FastingHistoryScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(sessions) { session ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = CardDefaults.cardElevation(
-                        defaultElevation = 4.dp
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp)
+        val current = sessions.firstOrNull { it.endTime == null }
+        val days = remember(sessions) {
+            sessions.filter { it.endTime != null }.sortedByDescending { it.endTime }
+                .groupBy { timestamp(it.endTime)?.toLocalDate() }
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
+            if (current != null) {
+                item {
+                    androidx.compose.material3.Surface(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = MaterialTheme.shapes.medium
                     ) {
-                        Text(
-                            text = formatMealDateTime(session.startTime),
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Text(
-                            text = "시작: ${
-                                formatMealDateTime(session.startTime)
-                            }"
-                        )
-
-                        Text(
-                            text = if (session.endTime != null){
-                                "종료: ${
-                                    formatMealDateTime(session.endTime)
-                                }"
-                            } else {
-                                "종료: 진행 중"
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LakeIcon(R.drawable.lake_watch, size = 25)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                ElapsedClock(current.startTime)
+                                Text(startLabel(current.startTime), style = MaterialTheme.typography.bodyMedium)
                             }
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = if (session.durationMinutes != null){
-                                "총 단식 시간: ${
-                                    formatDurationMinutes(
-                                        session.durationMinutes
-                                    )
-                                }"
-                            } else {
-                                "현재 진행 중인 단식"
-                            }
-                        )
-
-                        if (session.endTime != null) {
-                            Row {
-                                TextButton(
-                                    enabled = !isDeleting,
-                                    onClick = {
-                                        sessionToEdit = session
-                                    }
-                                ) {
-                                    Text("수정")
-                                }
-
-                                TextButton(
-                                    enabled = !isDeleting,
-                                    onClick = {
-                                        sessionToDelete = session
-                                        deleteError = ""
-                                    }
-                                ) {
-                                    Text("삭제")
-                                }
-                            }
+                            Text("● 진행 중", color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
             }
+            days.forEach { (date, records) ->
+                item { DayHeading(date?.atStartOfDay()?.dayLabel() ?: "날짜 미상") }
+                items(records, key = { it.id }) { session ->
+                    val start = timestamp(session.startTime)
+                    val end = timestamp(session.endTime)
+                    val duration = session.durationMinutes
+                    val interval = when {
+                        start == null || end == null -> session.startTime + " – " + session.endTime
+                        start.toLocalDate() == end.toLocalDate() ->
+                            start.display("HH:mm") + " – " + end.display("HH:mm")
+                        else -> start.display("M.d HH:mm") + " – " + end.display("M.d HH:mm")
+                    }
+                    RecordRow(
+                        meal = false,
+                        title = when {
+                            duration == null -> "종료된 단식"
+                            duration < 1 -> "1분 미만"
+                            else -> formatDurationMinutes(duration)
+                        },
+                        subtitle = interval, enabled = !isDeleting,
+                        edit = { sessionToEdit = session },
+                        delete = { sessionToDelete = session; deleteError = "" }
+                    )
+                }
+            }
         }
     }
-
     sessionToEdit?.let { selected ->
         FastingEditDialog(
             session = selected,

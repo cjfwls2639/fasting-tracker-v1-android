@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
+import com.github.cjfwls2639.fastingtracker.R
+import com.github.cjfwls2639.fastingtracker.ui.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -27,8 +29,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MealListScreen(
     onCreateClick: () -> Unit,
-    onEditClick: (Long) -> Unit,
-    onBack: () -> Unit
+    onEditClick: (Long) -> Unit
 ) {
     var message by remember {
         mutableStateOf("")
@@ -91,29 +92,18 @@ fun MealListScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp)
-    ) {
-        Text("식사 기록")
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Button(
-            onClick = onCreateClick
-        ) {
-            Text("식사 추가")
+    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 84.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("식사 기록", Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Button(onClick = onCreateClick, enabled = !isDeleting, shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+                LakeIcon(R.drawable.lake_plus, size = 19)
+                Spacer(Modifier.width(4.dp))
+                Text("식사 추가", fontSize = 15.sp)
+            }
         }
-
-        Button(
-            onClick = onBack
-        ) {
-            Text("홈으로")
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
         when {
             isLoading -> {
                 CircularProgressIndicator()
@@ -149,68 +139,26 @@ fun MealListScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(meals){ meal ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = CardDefaults.cardElevation(
-                        defaultElevation = 4.dp
+        val days = remember(meals) {
+            meals.sortedByDescending { it.endedAt }.groupBy { timestamp(it.endedAt)?.toLocalDate() }
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
+            days.forEach { (date, records) ->
+                item { DayHeading(date?.atStartOfDay()?.dayLabel() ?: "날짜 미상") }
+                items(records, key = { it.id }) { meal ->
+                    val type = mealTypeToKorean(meal.mealType)
+                    val menu = meal.menu?.takeIf { it.isNotBlank() }
+                    RecordRow(
+                        meal = true,
+                        title = menu ?: type,
+                        subtitle = listOfNotNull(
+                            type.takeIf { menu != null }, meal.memo?.takeIf { it.isNotBlank() }
+                        ).joinToString(" · "),
+                        time = timestamp(meal.endedAt)?.display("HH:mm").orEmpty(),
+                        enabled = !isDeleting,
+                        edit = { onEditClick(meal.id) },
+                        delete = { mealToDelete = meal }
                     )
-                ){
-                    Column(
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-                        Text(
-                            text = mealTypeToKorean(meal.mealType),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Text(
-                            text = formatMealDateTime(meal.endedAt),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = meal.menu ?: "메뉴 기록 없음",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-
-                        if(!meal.memo.isNullOrBlank()){
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Text(
-                                text = meal.memo,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        TextButton(
-                            onClick = {
-                                onEditClick(meal.id)
-                            },
-                            enabled = !isDeleting
-                        ) {
-                            Text("수정")
-                        }
-                        TextButton(
-                            enabled = !isDeleting,
-                            onClick = { mealToDelete = meal }
-                        ) {
-                            Text("삭제")
-                        }
-                    }
                 }
             }
         }

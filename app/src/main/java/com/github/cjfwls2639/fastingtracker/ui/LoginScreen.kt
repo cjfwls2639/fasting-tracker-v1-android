@@ -1,5 +1,10 @@
 package com.github.cjfwls2639.fastingtracker.ui
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -83,38 +88,37 @@ fun LoginScreen() {
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-
-        Text("Fasting Tracker")
-
-        Spacer(modifier = Modifier.height(24.dp))
-
+    AuthForm(signup = false) {
         OutlinedTextField(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.small,
             value = email,
             onValueChange = { email = it },
             label = { Text("이메일") },
-            enabled = !isAuthBusy
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            enabled = !isAuthBusy,
+            singleLine = true
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedTextField(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.small,
             value = password,
             onValueChange = { password = it },
             label = { Text("비밀번호") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             visualTransformation = PasswordVisualTransformation(),
-            enabled = !isAuthBusy
+            enabled = !isAuthBusy,
+            singleLine = true
         )
 
         Spacer(modifier = Modifier.height(24.dp))
 
         Button(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            shape = MaterialTheme.shapes.medium,
             enabled = !isAuthBusy,
             onClick = {
 
@@ -194,7 +198,16 @@ fun LoginScreen() {
             }
         }
 
+        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            val rule = Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant)
+            Spacer(rule)
+            Text("또는", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+            Spacer(rule)
+        }
         OutlinedButton(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            shape = MaterialTheme.shapes.medium,
             enabled = !isAuthBusy,
             onClick = {
                 coroutineScope.launch {
@@ -262,6 +275,7 @@ fun LoginScreen() {
             Text(if (isGoogleLoggingIn) "Google 로그인 중..." else "Google 계정으로 로그인")
         }
 
+        Spacer(Modifier.height(12.dp))
         TextButton(
             enabled = !isAuthBusy,
             onClick = {
@@ -274,7 +288,7 @@ fun LoginScreen() {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Text(message)
+        if (message.isNotEmpty()) Text(message)
     }
 }
 
@@ -298,18 +312,11 @@ private fun SignupScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text("회원가입")
-
+    AuthForm(signup = true, onBack = onBack, enabled = !isSigningUp) {
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth(),
             value = email,
             onValueChange = { email = it },
             label = { Text("이메일") },
@@ -318,7 +325,10 @@ private fun SignupScreen(
             enabled = !isSigningUp
         )
 
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth(),
             value = nickname,
             onValueChange = { nickname = it },
             label = { Text("닉네임") },
@@ -326,7 +336,10 @@ private fun SignupScreen(
             enabled = !isSigningUp
         )
 
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth(),
             value = password,
             onValueChange = { password = it },
             label = { Text("비밀번호") },
@@ -336,7 +349,10 @@ private fun SignupScreen(
             enabled = !isSigningUp
         )
 
+        Spacer(Modifier.height(24.dp))
         Button(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            shape = MaterialTheme.shapes.medium,
             enabled = !isSigningUp,
             onClick = {
                 if (isSigningUp) return@Button
@@ -392,6 +408,7 @@ private fun SignupScreen(
             Text(if (isSigningUp) "가입 중..." else "가입하기")
         }
 
+        Spacer(Modifier.height(12.dp))
         TextButton(
             enabled = !isSigningUp,
             onClick = onBack
@@ -401,6 +418,41 @@ private fun SignupScreen(
 
         if (message.isNotEmpty()) {
             Text(message)
+        }
+    }
+}
+
+
+@Composable
+private fun AuthForm(
+    signup: Boolean,
+    enabled: Boolean = true,
+    onBack: () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
+        LakeHeader {
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = if (signup) 62.dp else 84.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (signup) {
+                    IconButton(onClick = onBack, enabled = enabled,
+                        modifier = Modifier.align(Alignment.CenterStart)) {
+                        LakeIcon(R.drawable.lake_back, "로그인으로 돌아가기")
+                    }
+                }
+                Box(Modifier.padding(horizontal = if (signup) 48.dp else 20.dp)) {
+                    LakeBrand(large = !signup)
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (signup) "회원가입" else "로그인",
+                modifier = Modifier.align(Alignment.Start), style = MaterialTheme.typography.headlineSmall,
+                fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(if (signup) 8.dp else 20.dp))
+            content()
         }
     }
 }

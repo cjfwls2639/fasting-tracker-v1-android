@@ -5,8 +5,21 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.github.cjfwls2639.fastingtracker.R
+import com.github.cjfwls2639.fastingtracker.ui.LakeIcon
+import com.github.cjfwls2639.fastingtracker.ui.display
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -19,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.github.cjfwls2639.fastingtracker.network.MealRequest
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
-import com.github.cjfwls2639.fastingtracker.util.formatMealDateTime
 import com.github.cjfwls2639.fastingtracker.util.mealTypeToKorean
 import java.time.Instant
 import java.time.LocalDateTime
@@ -27,9 +39,6 @@ import kotlinx.coroutines.launch
 import com.github.cjfwls2639.fastingtracker.analytics.AnalyticsLogger
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.CircularProgressIndicator
-import kotlinx.coroutines.CancellationException
-import retrofit2.HttpException
-import java.io.IOException
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,10 +89,6 @@ fun MealCreateScreen(
         mutableStateOf("")
     }
 
-    var mealTypeMenuexpanded by remember{
-        mutableStateOf(false)
-    }
-
     val isEditing = mealId != null
 
     var isLoading by remember(mealId) {
@@ -116,111 +121,83 @@ fun MealCreateScreen(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp)
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 16.dp)
     ) {
-        Button(
-            enabled = !isSaving,
-            onClick = onBack
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack, enabled = !isSaving) {
+                LakeIcon(R.drawable.lake_back, "뒤로")
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Text(if (isEditing) "식사 수정" else "식사 추가",
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(48.dp))
+        }
+        if (isLoading || loadFailed) {
+            Text(if (isLoading) "식사 정보를 불러오는 중입니다." else message)
+            return@Column
+        }
+        FieldTitle("식사 종류")
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("뒤로")
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Text(if (isEditing) "식사 수정" else "식사 추가")
-
-        if (isLoading) {
-            Text("식사 정보를 불러오는 중입니다.")
-            return@Column
-        }
-
-        if (loadFailed) {
-            Text(message)
-            return@Column
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Text("식사 종류")
-
-        Box{
-            Button(
-                enabled = !isSaving,
-                onClick = {
-                    mealTypeMenuexpanded = true
-                }
-            ) {
-                Text(mealTypeToKorean(mealType))
-            }
-            DropdownMenu(
-                expanded = mealTypeMenuexpanded,
-                onDismissRequest = {
-                    mealTypeMenuexpanded = false
-                }
-            ) {
-                val mealTypes = listOf(
-                    "BREAKFAST",
-                    "LUNCH",
-                    "DINNER",
-                    "SNACK",
-                    "OTHER"
-                )
-
-                mealTypes.forEach {type ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(mealTypeToKorean(type))
-                        },
-                        onClick = {
-                            mealType = type
-                            mealTypeMenuexpanded = false
-                        }
-                    )
-                }
+            listOf("BREAKFAST", "LUNCH", "DINNER", "SNACK", "OTHER").forEach { type ->
+                val chosen = type == mealType
+                val colors = MaterialTheme.colorScheme
+                Button(
+                    modifier = Modifier.semantics { selected = chosen }.widthIn(min = 57.dp).heightIn(min = 48.dp),
+                    enabled = !isSaving,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (chosen) colors.primary else colors.surfaceVariant,
+                        contentColor = if (chosen) colors.onPrimary else colors.onSurfaceVariant
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    onClick = { mealType = type }
+                ) { Text(mealTypeToKorean(type)) }
             }
         }
-
-        Spacer(modifier = Modifier.height(12.dp))
+        FieldTitle("식사 시간")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                enabled = !isSaving, onClick = { showDatePicker = true },
+                modifier = Modifier.weight(1.8f).heightIn(min = 56.dp),
+                contentPadding = PaddingValues(6.dp), shape = MaterialTheme.shapes.small
+            ) {
+                Text(selectedDateTime.display("yyyy년 M월 d일"), fontSize = 15.sp)
+                LakeIcon(R.drawable.lake_down, "날짜 선택", 18)
+            }
+            OutlinedButton(
+                enabled = !isSaving, onClick = { showTimePicker = true },
+                modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                contentPadding = PaddingValues(6.dp), shape = MaterialTheme.shapes.small
+            ) {
+                Text(selectedDateTime.display("HH:mm"), fontSize = 16.sp)
+                LakeIcon(R.drawable.lake_down, "시간 선택", 18)
+            }
+        }
+        FieldTitle("메뉴")
+        OutlinedTextField(
+            enabled = !isSaving, value = menu, onValueChange = { menu = it },
+            modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
+            placeholder = { Text("무엇을 드셨나요?") }
+        )
+        FieldTitle("메모")
+        OutlinedTextField(
+            enabled = !isSaving, value = memo, onValueChange = { memo = it },
+            modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
+            minLines = 4, placeholder = { Text("기억할 내용을 적어 보세요") }
+        )
+        if (message.isNotBlank()) {
+            Text(message, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error)
+        }
+        Spacer(Modifier.height(36.dp))
         Button(
             enabled = !isSaving,
-            onClick = {
-                showDatePicker = true
-            }
-        ) { Text(
-            formatMealDateTime(selectedDateTime.toString())
-        )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(
-            enabled = !isSaving,
-            value = menu,
-            onValueChange = {
-                menu = it
-            },
-            label = {
-                Text("메뉴")
-            }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(
-            enabled = !isSaving,
-            value = memo,
-            onValueChange = {
-                memo = it
-            },
-            label = {
-                Text("메모")
-            }
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Button(
-            enabled = !isSaving,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            shape = MaterialTheme.shapes.medium,
             onClick = {
                 if (isSaving) return@Button
 
@@ -262,32 +239,15 @@ fun MealCreateScreen(
                 }
             }
         ) {
-            Text(
-                when {
-                    isSaving -> "저장 중..."
-                    isEditing -> "수정 완료"
-                    else -> "식사 기록 저장"
-                }
-            )
-
             if (isSaving) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Text("저장 중...")
-            } else {
-                Text("식사 기록 저장")
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
             }
-        }
-
-        if(message.isNotBlank()){
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(message)
+            Text(when {
+                isSaving -> "저장 중..."
+                isEditing -> "수정 완료"
+                else -> "식사 기록 저장"
+            }, fontSize = 16.sp)
         }
     }
 
@@ -323,7 +283,6 @@ fun MealCreateScreen(
                                     .withDayOfMonth(selectedDate.dayOfMonth)
 
                             showDatePicker = false
-                            showTimePicker = true
                         }
                     }
                 ) {
@@ -380,4 +339,10 @@ fun MealCreateScreen(
         )
     }
 
+}
+
+@Composable
+private fun FieldTitle(label: String) {
+    Text(label, Modifier.padding(top = 26.dp, bottom = 12.dp),
+        fontWeight = FontWeight.Bold, fontSize = 16.sp)
 }
