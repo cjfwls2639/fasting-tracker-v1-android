@@ -16,6 +16,8 @@ object RetrofitClient {
 
     private lateinit var retrofit: Retrofit
     private lateinit var publicAuthApi: AuthApi
+    internal lateinit var accountDeletionApi: AccountDeletionApi
+        private set
 
     fun initialize(context: Context) {
 
@@ -60,6 +62,18 @@ object RetrofitClient {
                     GsonConverterFactory.create()
                 )
                 .build()
+
+        // 동일한 JWT 인증 및 갱신 경로를 사용하되, 연결 실패와 리다이렉트로 재전송하지 않는다.
+        accountDeletionApi = retrofit.newBuilder()
+            .client(
+                client.newBuilder()
+                    .retryOnConnectionFailure(false)
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .build()
+            )
+            .build()
+            .create(AccountDeletionApi::class.java)
 
         suspend fun logout(tokenManager: TokenManager) {
             val session = tokenManager.readSession() ?: return

@@ -62,6 +62,10 @@ internal fun LakeBrand(large: Boolean = false) {
 @Composable
 internal fun AccountMenu(onLogout: () -> Unit, enabled: Boolean = true) {
     var open by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    if (deleting) {
+        AccountDeletionDialog(onDismiss = { deleting = false })
+    }
     Box {
         IconButton(onClick = { open = true }, enabled = enabled) {
             LakeIcon(R.drawable.lake_account, "계정 메뉴", 26)
@@ -71,6 +75,14 @@ internal fun AccountMenu(onLogout: () -> Unit, enabled: Boolean = true) {
                 open = false
                 onLogout()
             })
+            DropdownMenuItem(
+                text = { Text("회원 탈퇴", color = MaterialTheme.colorScheme.error) },
+                enabled = enabled,
+                onClick = {
+                    open = false
+                    deleting = true
+                }
+            )
         }
     }
 }

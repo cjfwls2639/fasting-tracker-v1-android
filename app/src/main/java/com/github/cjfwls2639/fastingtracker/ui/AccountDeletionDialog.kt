@@ -1,0 +1,257 @@
+package com.github.cjfwls2639.fastingtracker.ui
+
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import com.github.cjfwls2639.fastingtracker.R
+import com.github.cjfwls2639.fastingtracker.data.StoredSession
+import com.github.cjfwls2639.fastingtracker.data.TokenManager
+import com.github.cjfwls2639.fastingtracker.network.AccountDeletionRequest
+import com.github.cjfwls2639.fastingtracker.network.DeletionTarget
+import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
+import com.github.cjfwls2639.fastingtracker.network.SessionChangedException
+import com.github.cjfwls2639.fastingtracker.service.FastingTimerService
+import com.github.cjfwls2639.fastingtracker.widget.FastingWidgetProvider
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+
+private const val SESSION_CHANGED = "로그인 상태가 바뀌었어요. 창을 닫고 계정을 확인해 주세요."
+private const val UNKNOWN_RESULT = "탈퇴 결과를 확인할 수 없어요. 연결을 확인하고 앱을 다시 열어 주세요."
+private val deletionLock = Mutex()
+
+@Composable
+internal fun AccountDeletionDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext
+    val manager = remember(app) { TokenManager(app) }
+    val clientId = stringResource(R.string.google_web_client_id)
+    val scope = rememberCoroutineScope()
+    var original by remember { mutableStateOf<StoredSession?>(null) }
+    // 민감한 값은 화면 복원용 데이터나 로그에 남기지 않는다.
+    var password by remember { mutableStateOf("") }
+    var google by remember { mutableStateOf<GoogleIdTokenCredential?>(null) }
+    var confirming by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(manager) {
+        try {
+            original = manager.readSession()
+            if (original == null) error = SESSION_CHANGED
+        } catch (_: IOException) {
+            error = "로그인 정보를 읽지 못했어요. 창을 닫고 다시 시도해 주세요."
+        }
+    }
+
+    fun chooseGoogle() {
+        if (busy || confirming || original == null) return
+        busy = true
+        error = null
+        password = ""
+        scope.launch {
+            try {
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build())
+                    .build()
+                val result = CredentialManager.create(context)
+                    .getCredential(context = context, request = request).credential
+                if (result is CustomCredential &&
+                    result.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    google = GoogleIdTokenCredential.createFrom(result.data)
+                    confirming = true
+                } else {
+                    error = "선택한 Google 계정을 확인할 수 없어요."
+                }
+            } catch (_: GetCredentialCancellationException) {
+                // 선택을 취소하면 탈퇴 요청을 전송하지 않는다.
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: GetCredentialException) {
+                error = "Google 계정을 선택할 수 없어요. 다시 시도해 주세요."
+            } catch (_: GoogleIdTokenParsingException) {
+                error = "Google 계정 정보를 읽을 수 없어요."
+            } catch (_: Exception) {
+                error = "Google 인증을 시작할 수 없어요."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun submit() {
+        val session = original ?: return
+        if (busy || !confirming) return
+        val selected = google
+        val proof = try {
+            if (selected == null) AccountDeletionRequest(password = password)
+            else AccountDeletionRequest(idToken = selected.idToken)
+        } catch (_: IllegalArgumentException) {
+            confirming = false
+            password = ""
+            google = null
+            error = "인증 정보를 다시 입력해 주세요."
+            return
+        }
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                // 화면 회전이 전송된 요청의 결과 처리와 기기 정리를 중단하지 않도록 한다.
+                error = withContext(NonCancellable) {
+                    deleteAndClear(app, manager, session, proof, selected != null)
+                }
+                if (error == null) onDismiss()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: SessionChangedException) {
+                error = SESSION_CHANGED
+            } catch (_: Exception) {
+                error = UNKNOWN_RESULT
+            } finally {
+                google = null
+                password = ""
+                confirming = false
+                busy = false
+            }
+        }
+    }
+
+    val colors = MaterialTheme.colorScheme
+    val ready = original != null && !busy
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = !busy),
+        title = { Text(if (confirming) "계정을 영구 삭제할까요?" else "회원 탈퇴") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (confirming) {
+                    google?.let { Text("선택한 Google 계정\n${it.id}") }
+                    Text("현재 로그인한 앱 계정과 모든 식사·단식 기록이 삭제되고, 모든 기기에서 로그아웃돼요.")
+                    Text("삭제한 기록은 복구할 수 없어요.", color = colors.error)
+                    Text("Google 계정은 그대로 유지돼요.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text("탈퇴하면 진행 중인 단식을 포함해 모든 기록이 사라져요. 본인 확인 방법을 선택해 주세요.")
+                    error?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodyMedium) }
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = {
+                            if (it.length <= 64) {
+                                password = it
+                                error = null
+                            }
+                        },
+                        label = { Text("앱 비밀번호") },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = ready,
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    OutlinedButton(
+                        onClick = { chooseGoogle() },
+                        enabled = ready,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = MaterialTheme.shapes.medium
+                    ) { Text("연결된 Google 계정 선택") }
+                }
+                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("취소") }
+        },
+        confirmButton = {
+            if (confirming) {
+                Button(
+                    onClick = { submit() },
+                    enabled = ready,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)
+                ) { Text(if (busy) "삭제 중…" else "영구 삭제") }
+            } else {
+                Button(
+                    onClick = { if (ready && password.isNotBlank()) confirming = true },
+                    enabled = ready && password.isNotBlank()
+                ) { Text("비밀번호로 계속") }
+            }
+        }
+    )
+}
+
+private suspend fun deleteAndClear(
+    app: Context,
+    manager: TokenManager,
+    session: StoredSession,
+    proof: AccountDeletionRequest,
+    usesGoogle: Boolean
+): String? {
+    if (!deletionLock.tryLock()) return "이미 탈퇴 요청을 처리하고 있어요."
+    try {
+        val target = DeletionTarget(session)
+        val response = RetrofitClient.accountDeletionApi.deleteAccount(target, proof)
+        response.errorBody()?.close()
+        if (response.code() != 204) {
+            return when (response.code()) {
+                400 -> "인증 정보를 다시 입력해 주세요."
+                401 -> "로그인이 만료됐어요. 다시 로그인해 주세요."
+                403 -> if (usesGoogle) "현재 계정에 연결된 Google 계정을 다시 선택해 주세요."
+                       else "앱 비밀번호를 확인해 주세요."
+                404, 405 -> "현재 서버에서 회원 탈퇴를 지원하지 않아요."
+                429 -> "요청이 너무 많아요. 잠시 후 다시 시도해 주세요."
+                else -> UNKNOWN_RESULT
+            }
+        }
+
+        try {
+            val current = manager.readSession()
+            if (current == null || target.matches(current)) {
+                manager.clearLoggedOutSession(session)
+                val stopped = runCatching {
+                    app.stopService(Intent(app, FastingTimerService::class.java))
+                }
+                val widget = runCatching {
+                    FastingWidgetProvider.updateWidget(
+                        context = app, status = "로그인해 주세요", timer = "00:00:00"
+                    )
+                }
+                val message = if (stopped.isSuccess && widget.isSuccess) "회원 탈퇴가 완료됐어요."
+                              else "탈퇴가 완료됐어요. 알림과 위젯 상태를 확인해 주세요."
+                Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+            }
+        } catch (_: IOException) {
+            return "탈퇴가 완료됐지만 기기에 로그인 정보가 남았어요. 창을 닫고 로그아웃해 주세요."
+        }
+        return null
+    } finally {
+        deletionLock.unlock()
+    }
+}
