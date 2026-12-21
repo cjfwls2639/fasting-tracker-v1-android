@@ -13,6 +13,13 @@ internal interface AccountDeletionApi {
     @GET("/users/me")
     suspend fun currentUser(@Tag target: DeletionTarget): Response<CurrentUserResponse>
 
+    // 삭제 권한을 부여하지 않는 사전 확인용 요청이다.
+    @POST("/users/me/verify-google")
+    suspend fun checkGoogle(
+        @Tag target: DeletionTarget,
+        @Body request: GoogleDeletionCheck
+    ): Response<Void>
+
     @POST("/users/me/delete")
     suspend fun deleteAccount(
         @Tag target: DeletionTarget,

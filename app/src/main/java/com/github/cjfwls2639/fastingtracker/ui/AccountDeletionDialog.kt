@@ -2,6 +2,7 @@ package com.github.cjfwls2639.fastingtracker.ui
 
 import android.content.Context
 import android.content.Intent
+import android.content.MutableContextWrapper
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,9 @@ import com.github.cjfwls2639.fastingtracker.network.AccountDeletionRequest
 import com.github.cjfwls2639.fastingtracker.network.CurrentAccount
 import com.github.cjfwls2639.fastingtracker.network.VerificationMethods
 import com.github.cjfwls2639.fastingtracker.network.DeletionTarget
+import com.github.cjfwls2639.fastingtracker.network.GoogleDeletionCheck
+import com.github.cjfwls2639.fastingtracker.network.googleCheckError
+import java.util.UUID
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
 import com.github.cjfwls2639.fastingtracker.network.SessionChangedException
 import com.github.cjfwls2639.fastingtracker.service.FastingTimerService
@@ -72,16 +76,31 @@ internal fun AccountDeletionDialog(account: CurrentAccount, onDismiss: () -> Uni
         password = ""
         scope.launch {
             try {
+                // 매번 다른 값을 요청하고, 이번 요청에 발급된 ID 토큰인지 서버에서 확인한다.
+                val nonce = UUID.randomUUID().toString()
+                val option = GetSignInWithGoogleOption.Builder(clientId)
+                    .setNonce(nonce)
+                    .build()
                 val request = GetCredentialRequest.Builder()
-                    .addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build())
+                    .addCredentialOption(option)
                     .build()
                 val result = CredentialManager.create(context)
-                    .getCredential(context = context, request = request).credential
+                    .getCredential(context = MutableContextWrapper(context), request = request).credential
                 if (result is CustomCredential &&
                     result.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
                 ) {
-                    google = GoogleIdTokenCredential.createFrom(result.data)
-                    confirming = true
+                    val selected = GoogleIdTokenCredential.createFrom(result.data)
+                    val response = RetrofitClient.accountDeletionApi.checkGoogle(
+                        DeletionTarget(account.session),
+                        GoogleDeletionCheck(selected.idToken, nonce)
+                    )
+                    val reason = googleCheckError(response)
+                    if (reason == null) {
+                        google = selected
+                        confirming = true
+                    } else {
+                        error = reason
+                    }
                 } else {
                     error = "선택한 Google 계정을 확인할 수 없어요."
                 }
@@ -89,6 +108,10 @@ internal fun AccountDeletionDialog(account: CurrentAccount, onDismiss: () -> Uni
                 // 선택을 취소하면 탈퇴 요청을 전송하지 않는다.
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: SessionChangedException) {
+                error = SESSION_CHANGED
+            } catch (_: IOException) {
+                error = "서버에 연결할 수 없어 본인 확인을 마치지 못했어요. 삭제 요청은 전송되지 않았어요."
             } catch (_: GetCredentialException) {
                 error = "Google 계정을 선택할 수 없어요. 다시 시도해 주세요."
             } catch (_: GoogleIdTokenParsingException) {
@@ -157,7 +180,7 @@ internal fun AccountDeletionDialog(account: CurrentAccount, onDismiss: () -> Uni
                     google?.let {
                         @Suppress("DEPRECATION")
                         val selectedAddress = it.id
-                        Text("선택한 Google 계정\n$selectedAddress", style = MaterialTheme.typography.bodyMedium)
+                        Text("Google 본인 확인 완료\n$selectedAddress", style = MaterialTheme.typography.bodyMedium)
                     }
                     Text("이 앱 계정과 식사·단식 기록이 모두 삭제되고 모든 기기에서 로그아웃돼요.")
                     Text("삭제한 기록은 복구할 수 없어요.", color = colors.error)
@@ -166,7 +189,12 @@ internal fun AccountDeletionDialog(account: CurrentAccount, onDismiss: () -> Uni
                     }
                 } else {
                     Text("진행 중인 단식을 포함해 모든 식사·단식 기록이 삭제돼요.")
-                    error?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodyMedium) }
+                    error?.let {
+                        Surface(color = colors.errorContainer, shape = MaterialTheme.shapes.small) {
+                            Text(it, modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                color = colors.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                     if (passwordMode) {
                         Text("본인 확인을 위해 앱 비밀번호를 입력해 주세요.")
                         OutlinedTextField(
@@ -206,7 +234,9 @@ internal fun AccountDeletionDialog(account: CurrentAccount, onDismiss: () -> Uni
                             enabled = ready
                         ) { Text("Google 계정으로 계속") }
                     } else {
-                        Text("가입할 때 사용한 Google 계정을 선택해 주세요.")
+                        if (error == null) {
+                            Text("Google 계정을 선택하면 먼저 본인 확인만 진행해요. 다음 화면에서 취소할 수 있어요.")
+                        }
                     }
                 }
                 if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -228,7 +258,13 @@ internal fun AccountDeletionDialog(account: CurrentAccount, onDismiss: () -> Uni
                     enabled = ready && password.isNotBlank()
                 ) { Text("계속") }
             } else if (account.methods == VerificationMethods.GOOGLE) {
-                Button(onClick = { chooseGoogle() }, enabled = ready) { Text("Google 계정 선택") }
+                Button(onClick = { chooseGoogle() }, enabled = ready) {
+                    Text(when {
+                        busy -> "확인 중…"
+                        error != null -> "인증 다시 시도"
+                        else -> "Google 계정 선택"
+                    })
+                }
             }
         }
     )
@@ -245,13 +281,13 @@ private suspend fun deleteAndClear(
     try {
         val target = DeletionTarget(session)
         val response = RetrofitClient.accountDeletionApi.deleteAccount(target, proof)
+        if (usesGoogle && response.code() == 403) return googleCheckError(response)
         response.errorBody()?.close()
         if (response.code() != 204) {
             return when (response.code()) {
                 400 -> "인증 정보를 다시 입력해 주세요."
                 401 -> "로그인이 만료됐어요. 다시 로그인해 주세요."
-                403 -> if (usesGoogle) "현재 계정에 연결된 Google 계정을 다시 선택해 주세요."
-                       else "앱 비밀번호를 확인해 주세요."
+                403 -> "앱 비밀번호를 확인해 주세요."
                 404, 405 -> "현재 서버에서 회원 탈퇴를 지원하지 않아요."
                 429 -> "요청이 너무 많아요. 잠시 후 다시 시도해 주세요."
                 else -> UNKNOWN_RESULT
