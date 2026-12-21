@@ -20,6 +20,16 @@ internal interface AccountDeletionApi {
         @Body request: GoogleDeletionCheck
     ): Response<Void>
 
+    // 계정 전환 방지 태그와 리다이렉트를 차단한 인증 클라이언트를 공유한다.
+    @POST("/users/me/password/challenge")
+    suspend fun passwordChallenge(@Tag target: DeletionTarget): Response<PasswordChallenge>
+
+    @POST("/users/me/password")
+    suspend fun setInitialPassword(
+        @Tag target: DeletionTarget,
+        @Body request: InitialPasswordRequest
+    ): Response<Void>
+
     @POST("/users/me/delete")
     suspend fun deleteAccount(
         @Tag target: DeletionTarget,

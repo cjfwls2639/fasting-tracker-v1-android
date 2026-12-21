@@ -17,6 +17,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.github.cjfwls2639.fastingtracker.data.TokenManager
 import com.github.cjfwls2639.fastingtracker.network.CurrentAccount
+import com.github.cjfwls2639.fastingtracker.network.canSetInitialPassword
 import com.github.cjfwls2639.fastingtracker.network.DeletionTarget
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
 import kotlinx.coroutines.CancellationException
@@ -72,6 +73,10 @@ internal fun AccountMenu(onLogout: () -> Unit, enabled: Boolean = true) {
     val manager = remember(app) { TokenManager(app) }
     var open by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<CurrentAccount?>(null) }
+    var settingPassword by remember { mutableStateOf<CurrentAccount?>(null) }
+    settingPassword?.let { account ->
+        InitialPasswordDialog(account, onDismiss = { settingPassword = null })
+    }
     deleting?.let { account ->
         AccountDeletionDialog(account, onDismiss = { deleting = null })
     }
@@ -131,6 +136,16 @@ internal fun AccountMenu(onLogout: () -> Unit, enabled: Boolean = true) {
                     }
                 }
                 HorizontalDivider()
+                if (loaded != null && loaded.methods.canSetInitialPassword) {
+                    DropdownMenuItem(
+                        text = { Text("앱 비밀번호 설정") },
+                        enabled = enabled,
+                        onClick = {
+                            settingPassword = loaded
+                            open = false
+                        }
+                    )
+                }
                 DropdownMenuItem(text = { Text("로그아웃") }, onClick = {
                     open = false
                     onLogout()
