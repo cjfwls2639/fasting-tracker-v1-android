@@ -25,6 +25,8 @@ import com.github.cjfwls2639.fastingtracker.R
 import com.github.cjfwls2639.fastingtracker.data.StoredSession
 import com.github.cjfwls2639.fastingtracker.data.TokenManager
 import com.github.cjfwls2639.fastingtracker.network.AccountDeletionRequest
+import com.github.cjfwls2639.fastingtracker.network.CurrentAccount
+import com.github.cjfwls2639.fastingtracker.network.VerificationMethods
 import com.github.cjfwls2639.fastingtracker.network.DeletionTarget
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
 import com.github.cjfwls2639.fastingtracker.network.SessionChangedException
@@ -45,13 +47,17 @@ private const val UNKNOWN_RESULT = "탈퇴 결과를 확인할 수 없어요. �
 private val deletionLock = Mutex()
 
 @Composable
-internal fun AccountDeletionDialog(onDismiss: () -> Unit) {
+internal fun AccountDeletionDialog(account: CurrentAccount, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext
     val manager = remember(app) { TokenManager(app) }
     val clientId = stringResource(R.string.google_web_client_id)
     val scope = rememberCoroutineScope()
-    var original by remember { mutableStateOf<StoredSession?>(null) }
+    val canUseGoogle = account.methods != VerificationMethods.PASSWORD
+    val linked = account.methods == VerificationMethods.BOTH
+    var passwordMode by remember(account) {
+        mutableStateOf(account.methods == VerificationMethods.PASSWORD)
+    }
     // 민감한 값은 화면 복원용 데이터나 로그에 남기지 않는다.
     var password by remember { mutableStateOf("") }
     var google by remember { mutableStateOf<GoogleIdTokenCredential?>(null) }
@@ -59,17 +65,8 @@ internal fun AccountDeletionDialog(onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(manager) {
-        try {
-            original = manager.readSession()
-            if (original == null) error = SESSION_CHANGED
-        } catch (_: IOException) {
-            error = "로그인 정보를 읽지 못했어요. 창을 닫고 다시 시도해 주세요."
-        }
-    }
-
     fun chooseGoogle() {
-        if (busy || confirming || original == null) return
+        if (busy || confirming || !canUseGoogle || passwordMode) return
         busy = true
         error = null
         password = ""
@@ -105,9 +102,11 @@ internal fun AccountDeletionDialog(onDismiss: () -> Unit) {
     }
 
     fun submit() {
-        val session = original ?: return
+        val session = account.session
         if (busy || !confirming) return
         val selected = google
+        if (selected == null && (!passwordMode || account.methods == VerificationMethods.GOOGLE)) return
+        if (selected != null && !canUseGoogle) return
         val proof = try {
             if (selected == null) AccountDeletionRequest(password = password)
             else AccountDeletionRequest(idToken = selected.idToken)
@@ -143,7 +142,7 @@ internal fun AccountDeletionDialog(onDismiss: () -> Unit) {
     }
 
     val colors = MaterialTheme.colorScheme
-    val ready = original != null && !busy
+    val ready = !busy
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = !busy),
@@ -153,36 +152,62 @@ internal fun AccountDeletionDialog(onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Text(account.email, style = MaterialTheme.typography.titleSmall)
                 if (confirming) {
-                    google?.let { Text("선택한 Google 계정\n${it.id}") }
-                    Text("현재 로그인한 앱 계정과 모든 식사·단식 기록이 삭제되고, 모든 기기에서 로그아웃돼요.")
+                    google?.let {
+                        @Suppress("DEPRECATION")
+                        val selectedAddress = it.id
+                        Text("선택한 Google 계정\n$selectedAddress", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text("이 앱 계정과 식사·단식 기록이 모두 삭제되고 모든 기기에서 로그아웃돼요.")
                     Text("삭제한 기록은 복구할 수 없어요.", color = colors.error)
-                    Text("Google 계정은 그대로 유지돼요.", style = MaterialTheme.typography.bodySmall)
+                    if (canUseGoogle) {
+                        Text("Google 계정은 그대로 유지돼요.", style = MaterialTheme.typography.bodySmall)
+                    }
                 } else {
-                    Text("탈퇴하면 진행 중인 단식을 포함해 모든 기록이 사라져요. 본인 확인 방법을 선택해 주세요.")
+                    Text("진행 중인 단식을 포함해 모든 식사·단식 기록이 삭제돼요.")
                     error?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodyMedium) }
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = {
-                            if (it.length <= 64) {
-                                password = it
-                                error = null
-                            }
-                        },
-                        label = { Text("앱 비밀번호") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = ready,
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.small,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        visualTransformation = PasswordVisualTransformation()
-                    )
-                    OutlinedButton(
-                        onClick = { chooseGoogle() },
-                        enabled = ready,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.medium
-                    ) { Text("연결된 Google 계정 선택") }
+                    if (passwordMode) {
+                        Text("본인 확인을 위해 앱 비밀번호를 입력해 주세요.")
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = {
+                                if (it.length <= 64) {
+                                    password = it
+                                    error = null
+                                }
+                            },
+                            label = { Text("앱 비밀번호") },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = ready,
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.small,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            visualTransformation = PasswordVisualTransformation()
+                        )
+                        if (linked) {
+                            TextButton(
+                                onClick = { password = ""; error = null; passwordMode = false },
+                                enabled = ready
+                            ) { Text("인증 방법 다시 선택") }
+                        }
+                    } else if (linked) {
+                        Text("두 방법 중 하나로 본인 확인을 진행해 주세요.")
+                        OutlinedButton(
+                            onClick = { error = null; passwordMode = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            shape = MaterialTheme.shapes.medium,
+                            enabled = ready
+                        ) { Text("앱 비밀번호로 계속") }
+                        OutlinedButton(
+                            onClick = { chooseGoogle() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            shape = MaterialTheme.shapes.medium,
+                            enabled = ready
+                        ) { Text("Google 계정으로 계속") }
+                    } else {
+                        Text("가입할 때 사용한 Google 계정을 선택해 주세요.")
+                    }
                 }
                 if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -197,11 +222,13 @@ internal fun AccountDeletionDialog(onDismiss: () -> Unit) {
                     enabled = ready,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)
                 ) { Text(if (busy) "삭제 중…" else "영구 삭제") }
-            } else {
+            } else if (passwordMode) {
                 Button(
                     onClick = { if (ready && password.isNotBlank()) confirming = true },
                     enabled = ready && password.isNotBlank()
-                ) { Text("비밀번호로 계속") }
+                ) { Text("계속") }
+            } else if (account.methods == VerificationMethods.GOOGLE) {
+                Button(onClick = { chooseGoogle() }, enabled = ready) { Text("Google 계정 선택") }
             }
         }
     )

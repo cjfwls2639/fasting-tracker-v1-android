@@ -12,7 +12,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import com.github.cjfwls2639.fastingtracker.data.TokenManager
+import com.github.cjfwls2639.fastingtracker.network.CurrentAccount
+import com.github.cjfwls2639.fastingtracker.network.DeletionTarget
+import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,28 +68,85 @@ internal fun LakeBrand(large: Boolean = false) {
 
 @Composable
 internal fun AccountMenu(onLogout: () -> Unit, enabled: Boolean = true) {
+    val app = LocalContext.current.applicationContext
+    val manager = remember(app) { TokenManager(app) }
     var open by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
-    if (deleting) {
-        AccountDeletionDialog(onDismiss = { deleting = false })
+    var deleting by remember { mutableStateOf<CurrentAccount?>(null) }
+    deleting?.let { account ->
+        AccountDeletionDialog(account, onDismiss = { deleting = null })
     }
     Box {
         IconButton(onClick = { open = true }, enabled = enabled) {
             LakeIcon(R.drawable.lake_account, "계정 메뉴", 26)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("로그아웃") }, onClick = {
-                open = false
-                onLogout()
-            })
-            DropdownMenuItem(
-                text = { Text("회원 탈퇴", color = MaterialTheme.colorScheme.error) },
-                enabled = enabled,
-                onClick = {
-                    open = false
-                    deleting = true
+        // 메뉴가 닫히면 이전 계정 정보도 함께 버린다.
+        if (open) {
+            var account by remember { mutableStateOf<CurrentAccount?>(null) }
+            var failed by remember { mutableStateOf(false) }
+            var attempt by remember { mutableIntStateOf(0) }
+            LaunchedEffect(attempt) {
+                try {
+                    val session = checkNotNull(manager.readSession())
+                    val target = DeletionTarget(session)
+                    val response = RetrofitClient.accountDeletionApi.currentUser(target)
+                    response.errorBody()?.close()
+                    val profile = response.body()?.toAccount(session)
+                    val current = manager.readSession()
+                    if (profile != null && current != null && target.matches(current)) {
+                        account = profile
+                    } else {
+                        failed = true
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    failed = true
                 }
-            )
+            }
+            val loaded = account
+            DropdownMenu(
+                expanded = true,
+                onDismissRequest = { open = false },
+                modifier = Modifier.width(256.dp)
+            ) {
+                when {
+                    loaded != null -> Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(loaded.nickname, style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(loaded.email, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    failed -> Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text("계정 정보를 불러오지 못했어요.", style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { failed = false; attempt++ }) { Text("다시 시도") }
+                    }
+                    else -> Row(
+                        Modifier.padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("계정 확인 중…", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("로그아웃") }, onClick = {
+                    open = false
+                    onLogout()
+                })
+                DropdownMenuItem(
+                    text = { Text("회원 탈퇴") },
+                    colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.error),
+                    enabled = enabled && loaded != null,
+                    onClick = {
+                        if (loaded != null) {
+                            deleting = loaded
+                            open = false
+                        }
+                    }
+                )
+            }
         }
     }
 }

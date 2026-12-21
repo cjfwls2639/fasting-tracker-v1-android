@@ -4,11 +4,15 @@ import com.github.cjfwls2639.fastingtracker.data.StoredSession
 import com.google.gson.annotations.SerializedName
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Tag
 import java.io.IOException
 
 internal interface AccountDeletionApi {
+    @GET("/users/me")
+    suspend fun currentUser(@Tag target: DeletionTarget): Response<CurrentUserResponse>
+
     @POST("/users/me/delete")
     suspend fun deleteAccount(
         @Tag target: DeletionTarget,
