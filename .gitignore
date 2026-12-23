@@ -13,3 +13,30 @@
 .externalNativeBuild
 .cxx
 local.properties
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml
+/.idea/deploymentTargetDropDown.xml
+/.idea/other.xml
+/.idea/shelf/
+
+# Local credentials and exported data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.log
+*.sql.gz
+*.dump
+/backups/
+
+# Local Android signing files and build outputs
+keystore.properties
+signing.properties
+*.apk
+*.aab
+*.hprof
