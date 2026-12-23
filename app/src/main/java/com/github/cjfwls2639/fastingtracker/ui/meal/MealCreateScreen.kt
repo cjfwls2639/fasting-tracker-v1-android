@@ -178,13 +178,13 @@ fun MealCreateScreen(
                     LakeIcon(R.drawable.lake_down, "시간 선택", 18)
                 }
             }
-            FieldTitle("메뉴")
+            FieldTitle("메뉴 (최대 100자)")
             OutlinedTextField(
                 enabled = !isSaving, value = menu, onValueChange = { menu = it },
                 modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
                 placeholder = { Text("무엇을 드셨나요?") }
             )
-            FieldTitle("메모")
+            FieldTitle("메모 (최대 200자)")
             OutlinedTextField(
                 enabled = !isSaving, value = memo, onValueChange = { memo = it },
                 modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
@@ -207,6 +207,11 @@ fun MealCreateScreen(
                     return@Button
                 }
 
+                val inputError = mealTextError(menu, memo)
+                if (inputError != null) {
+                    message = inputError
+                    return@Button
+                }
                 isSaving = true
                 message = ""
 

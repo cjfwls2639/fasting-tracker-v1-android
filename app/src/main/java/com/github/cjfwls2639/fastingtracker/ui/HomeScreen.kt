@@ -115,7 +115,9 @@ internal fun HomeScreen(
 
             when (e.code()) {
 
-                400, 404, 409 -> {
+                // 서버가 진행 중인 단식이 없다고 확인한 경우에만 기존 알림을 정리한다.
+                409 -> {
+                    FastingTimerService.reset(context, "현재 단식 중이 아닙니다")
                     currentFasting = null
                     isFastingStatusKnown = true
                 }

@@ -26,6 +26,7 @@ import com.github.cjfwls2639.fastingtracker.data.TokenManager
 import com.github.cjfwls2639.fastingtracker.network.LoginRequest
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
 import com.github.cjfwls2639.fastingtracker.network.SignupRequest
+import com.github.cjfwls2639.fastingtracker.network.newPasswordError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.material3.CircularProgressIndicator
@@ -331,7 +332,7 @@ private fun SignupScreen(
             modifier = Modifier.fillMaxWidth(),
             value = nickname,
             onValueChange = { nickname = it },
-            label = { Text("닉네임") },
+            label = { Text("닉네임 (최대 20자)") },
             singleLine = true,
             enabled = !isSigningUp
         )
@@ -342,7 +343,7 @@ private fun SignupScreen(
             modifier = Modifier.fillMaxWidth(),
             value = password,
             onValueChange = { password = it },
-            label = { Text("비밀번호") },
+            label = { Text("비밀번호 (8~64자)") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             visualTransformation = PasswordVisualTransformation(),
@@ -361,6 +362,16 @@ private fun SignupScreen(
                 val signupNickname = nickname.trim()
                 if (signupEmail.isBlank() || signupNickname.isBlank() || password.isBlank()) {
                     message = "이메일, 닉네임, 비밀번호를 모두 입력해주세요."
+                    return@Button
+                }
+
+                if (signupNickname.length > 20) {
+                    message = "닉네임은 20자 이내로 입력해 주세요."
+                    return@Button
+                }
+                val inputError = newPasswordError(password)
+                if (inputError != null) {
+                    message = inputError
                     return@Button
                 }
 

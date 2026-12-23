@@ -135,12 +135,6 @@ internal fun FastingHistoryScreen(
 
                 return@Column
             }
-
-            sessions.isEmpty() -> {
-                Text("아직 등록된 단식 기록이 없습니다.")
-
-                return@Column
-            }
         }
 
         val current = sessions.firstOrNull { it.endTime == null }

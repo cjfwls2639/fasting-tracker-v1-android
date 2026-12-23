@@ -1,7 +1,6 @@
 package com.github.cjfwls2639.fastingtracker.ui
 
 import android.content.Context
-import android.content.Intent
 import android.content.MutableContextWrapper
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
@@ -35,7 +34,6 @@ import java.util.UUID
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
 import com.github.cjfwls2639.fastingtracker.network.SessionChangedException
 import com.github.cjfwls2639.fastingtracker.service.FastingTimerService
-import com.github.cjfwls2639.fastingtracker.widget.FastingWidgetProvider
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
@@ -298,15 +296,7 @@ private suspend fun deleteAndClear(
             val current = manager.readSession()
             if (current == null || target.matches(current)) {
                 manager.clearLoggedOutSession(session)
-                val stopped = runCatching {
-                    app.stopService(Intent(app, FastingTimerService::class.java))
-                }
-                val widget = runCatching {
-                    FastingWidgetProvider.updateWidget(
-                        context = app, status = "로그인해 주세요", timer = "00:00:00"
-                    )
-                }
-                val message = if (stopped.isSuccess && widget.isSuccess) "회원 탈퇴가 완료됐어요."
+                val message = if (FastingTimerService.reset(app, "로그인해 주세요")) "회원 탈퇴가 완료됐어요."
                               else "탈퇴가 완료됐어요. 알림과 위젯 상태를 확인해 주세요."
                 Toast.makeText(app, message, Toast.LENGTH_LONG).show()
             }

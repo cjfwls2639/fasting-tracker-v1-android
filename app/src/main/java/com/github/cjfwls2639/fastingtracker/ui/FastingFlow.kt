@@ -19,7 +19,6 @@ import com.github.cjfwls2639.fastingtracker.network.FastingStartRequest
 import com.github.cjfwls2639.fastingtracker.network.MealResponse
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
 import com.github.cjfwls2639.fastingtracker.service.FastingTimerService
-import com.github.cjfwls2639.fastingtracker.widget.FastingWidgetProvider
 import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -76,12 +75,14 @@ internal class FastingFlow(
         }
     }
 
-    // A previous meal or a meal before the last fast ended must not start a new fast.
-    private suspend fun eligibleTime(saved: MealResponse): LocalDateTime? {
+    // 오늘 마지막 식사 이후에 다른 단식이 없어야 그 시각부터 시작할 수 있다.
+    private suspend fun eligibleTime(
+        saved: MealResponse,
+        sessions: List<FastingSessionResponse>
+    ): LocalDateTime? {
         val at = timestamp(saved.endedAt) ?: return null
         val now = LocalDateTime.now()
         if (at.toLocalDate() != now.toLocalDate() || at > now) return null
-        val sessions = RetrofitClient.fastingSessionApi.getFastingSessions()
         for (session in sessions) {
             val end = timestamp(session.endTime) ?: return null
             if (end > at) return null
@@ -97,8 +98,17 @@ internal class FastingFlow(
 
     fun mealCreated(saved: MealResponse) {
         runOnce(afterMeal = true) {
-            if (eligibleTime(saved) != null) offer = saved
-            else notice("식사를 저장했어요.")
+            val sessions = RetrofitClient.fastingSessionApi.getFastingSessions()
+            val active = sessions.firstOrNull { it.endTime == null }
+            val startedAt = timestamp(active?.startTime)
+            val ateAt = timestamp(saved.endedAt)
+            // 과거 식사를 입력할 수도 있으므로 식사를 저장해도 단식을 자동 종료하지 않는다.
+            when {
+                startedAt != null && ateAt != null && ateAt >= startedAt ->
+                    notice("식사를 저장했어요. 단식은 계속 진행 중이에요.")
+                eligibleTime(saved, sessions) != null -> offer = saved
+                else -> notice("식사를 저장했어요.")
+            }
         }
     }
 
@@ -113,8 +123,9 @@ internal class FastingFlow(
         if (busy) return
         offer = null
         runOnce(afterMeal = true) {
-            // The user may have left this sheet open while records changed.
-            val at = eligibleTime(meal)
+            // 확인 창이 열린 동안 기록이 바뀌었을 수 있어 다시 조회한다.
+            val sessions = RetrofitClient.fastingSessionApi.getFastingSessions()
+            val at = eligibleTime(meal, sessions)
             if (at == null) {
                 notice("식사는 저장됐어요. 기록이 바뀌어 단식을 시작하지 않았어요.")
                 revision++
@@ -154,12 +165,9 @@ internal class FastingFlow(
             }
             api.endFasting(FastingEndRequest(now.toString()))
             runCatching { AnalyticsLogger.logFastingEnded() }
-            runCatching {
-                context.stopService(Intent(context, FastingTimerService::class.java))
-                FastingWidgetProvider.updateWidget(
-                    context = context, status = "현재 단식 중이 아닙니다", timer = "00:00:00"
-                )
-            }.onFailure { notice("단식은 종료됐지만 알림 갱신에 문제가 발생했어요.") }
+            if (!FastingTimerService.reset(context, "현재 단식 중이 아닙니다")) {
+                notice("단식은 종료됐지만 알림 갱신에 문제가 발생했어요.")
+            }
             revision++
             if (addMeal) addAfterEnd() else notice("단식을 종료했어요.")
         }

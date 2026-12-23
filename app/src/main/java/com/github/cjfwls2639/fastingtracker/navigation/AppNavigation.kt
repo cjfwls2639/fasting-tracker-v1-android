@@ -23,6 +23,8 @@ import com.github.cjfwls2639.fastingtracker.ui.fasting.FastingHistoryScreen
 import com.github.cjfwls2639.fastingtracker.ui.meal.MealCreateScreen
 import com.github.cjfwls2639.fastingtracker.ui.meal.MealListScreen
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
+import com.github.cjfwls2639.fastingtracker.service.FastingTimerService
 import com.github.cjfwls2639.fastingtracker.network.RetrofitClient
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
@@ -35,12 +37,22 @@ fun AppScreen() {
         TokenManager(context)
     }
 
-    val token by tokenManager.token.collectAsState(initial = null)
+    // 처음 저장소를 읽는 동안에는 로그인 상태를 알 수 없다. 그때 타이머를 지우지 않는다.
+    val signedIn by produceState<Boolean?>(initialValue = null, key1 = tokenManager) {
+        tokenManager.token.collect { token ->
+            if (token == null) FastingTimerService.reset(context, "로그인해 주세요")
+            value = token != null
+        }
+    }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
-                if (token == null) LoginScreen() else LoggedInScreen()
+                when (signedIn) {
+                    null -> CircularProgressIndicator()
+                    true -> LoggedInScreen()
+                    false -> LoginScreen()
+                }
             }
         }
     }

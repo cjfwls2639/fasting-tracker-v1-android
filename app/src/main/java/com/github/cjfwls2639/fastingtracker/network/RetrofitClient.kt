@@ -30,7 +30,8 @@ object RetrofitClient {
 
         val loggingInterceptor =
             HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BASIC
+                level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC
+                        else HttpLoggingInterceptor.Level.NONE
             }
 
         val authClient = OkHttpClient.Builder()
@@ -74,23 +75,6 @@ object RetrofitClient {
             )
             .build()
             .create(AccountDeletionApi::class.java)
-
-        suspend fun logout(tokenManager: TokenManager) {
-            val session = tokenManager.readSession() ?: return
-
-            try {
-                val refreshToken = session.refreshToken
-                if (!refreshToken.isNullOrBlank()) {
-                    authApi.logout(RefreshTokenRequest(refreshToken)).errorBody()?.close()
-                }
-            } catch (_: IOException) {
-                // 서버에 연결할 수 없어도 이 기기에서는 로그아웃한다.
-            } finally {
-                withContext(NonCancellable) {
-                    tokenManager.clearLoggedOutSession(session)
-                }
-            }
-        }
     }
 
 

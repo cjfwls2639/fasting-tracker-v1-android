@@ -3,6 +3,7 @@ package com.github.cjfwls2639.fastingtracker.service
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
@@ -13,11 +14,24 @@ import kotlinx.coroutines.*
 import com.github.cjfwls2639.fastingtracker.widget.FastingWidgetProvider
 
 class FastingTimerService : Service() {
-    companion object{
+    private var ticker: Job? = null
+    private var tickingFrom: LocalDateTime? = null
+
+    companion object {
         private const val CHANNEL_ID = "fasting_timer_channel"
         private const val NOTIFICATION_ID = 1
 
         const val EXTRA_START_TIME = "extra_start_time"
+
+        internal fun reset(context: Context, status: String): Boolean {
+            val stopped = runCatching {
+                context.stopService(Intent(context, FastingTimerService::class.java))
+            }
+            val cleared = runCatching {
+                FastingWidgetProvider.updateWidget(context, status, "00:00:00")
+            }
+            return stopped.isSuccess && cleared.isSuccess
+        }
     }
 
     override fun onCreate() {
@@ -27,76 +41,42 @@ class FastingTimerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val startTimeString = intent?.getStringExtra(EXTRA_START_TIME)
-
-        if (startTimeString == null){
-            stopSelf()
+        val startTime = intent?.getStringExtra(EXTRA_START_TIME)?.let {
+            runCatching { LocalDateTime.parse(it) }.getOrNull()
+        }
+        if (startTime == null) {
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        val startTime = LocalDateTime.parse(startTimeString)
+        // 홈을 다시 열어도 같은 단식에는 갱신 작업을 하나만 유지한다.
+        if (ticker?.isActive == true && tickingFrom == startTime) return START_NOT_STICKY
+        ticker?.cancel()
+        tickingFrom = startTime
+        val manager = getSystemService(NotificationManager::class.java)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Fasting Tracker")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
 
-        val initialNotification =
-            NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("Fasting Tracker")
-                .setContentText("단식 중 00:00:00")
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setOngoing(true)
-                .build()
-
-        startForeground(
-            NOTIFICATION_ID,
-            initialNotification
-        )
-
-        serviceScope.launch {
-            while (isActive){
-                val elapsedSeconds =
-                    Duration.between(
-                        startTime,
-                        LocalDateTime.now()
-                    ).seconds
-                        .coerceAtLeast(0)
-
-                val formattedTime =
-                    formatElapsedTime(elapsedSeconds)
-
-                val notification =
-                    NotificationCompat.Builder(
-                        this@FastingTimerService,
-                        CHANNEL_ID
-                    )
-                        .setContentTitle("Fasting Tracker")
-                        .setContentText(
-                            "단식 중 $formattedTime"
-                        )
-                        .setSmallIcon(
-                            android.R.drawable.ic_lock_idle_alarm
-                        )
-                        .setOngoing(true)
-                        .build()
-
-                val notificationManager =
-                    getSystemService(
-                        NotificationManager::class.java
-                    )
-
-                notificationManager.notify(
-                    NOTIFICATION_ID,
-                    notification
-                )
-
-                FastingWidgetProvider.updateWidget(
-                    context = this@FastingTimerService,
-                    status = "단식 중",
-                    timer = formattedTime
-                )
-
-                delay(1000)
-            }
+        fun render(first: Boolean) {
+            val elapsed = Duration.between(startTime, LocalDateTime.now()).seconds
+            val time = formatElapsedTime(elapsed.coerceAtLeast(0L))
+            val notification = builder.setContentText("단식 중 $time").build()
+            if (first) startForeground(NOTIFICATION_ID, notification)
+            else manager.notify(NOTIFICATION_ID, notification)
+            FastingWidgetProvider.updateWidget(this, "단식 중", time)
         }
 
-        return START_STICKY
+        render(first = true)
+        ticker = serviceScope.launch {
+            while (isActive) {
+                delay(1000)
+                render(first = false)
+            }
+        }
+        return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? {
@@ -119,7 +99,7 @@ class FastingTimerService : Service() {
 
     private val serviceScope =
         CoroutineScope(
-            SupervisorJob() + Dispatchers.Default
+            SupervisorJob() + Dispatchers.Main.immediate
         )
 
     private fun formatElapsedTime(

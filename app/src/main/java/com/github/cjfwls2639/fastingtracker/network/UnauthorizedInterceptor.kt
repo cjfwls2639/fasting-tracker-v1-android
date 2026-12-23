@@ -25,6 +25,8 @@ class UnauthorizedInterceptor(
         val sentAuthorization = request.header("Authorization") ?: return response
 
         val accessToken = try {
+            // 여러 요청이 동시에 401을 받아도 같은 갱신 토큰을 두 번 보내면 세션이 폐기된다.
+            // 먼저 갱신한 요청이 있으면 잠금 안에서 그 결과를 읽어 재사용한다.
             synchronized(refreshLock) {
                 runBlocking { tokenForRetry(requestSession, sentAuthorization) }
             }
