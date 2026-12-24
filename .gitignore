@@ -40,3 +40,6 @@ signing.properties
 *.apk
 *.aab
 *.hprof
+
+# Local Firebase configuration
+google-services.json

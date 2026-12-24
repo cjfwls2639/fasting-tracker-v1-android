@@ -2,7 +2,7 @@
 
 식사와 단식 시간을 기록하는 Kotlin 앱입니다. 홈에서 단식을 시작하고 앱을 닫은 뒤에도 알림과 위젯에서 경과 시간을 확인할 수 있습니다. 식사 기록만 추가할 수도 있습니다.
 
-[Spring Boot API](https://github.com/cjfwls2639/fasting-tracker) · [상태 관리와 실기기 테스트](docs/verification.md) · [화면 전환 코드](app/src/main/java/com/github/cjfwls2639/fastingtracker/navigation/AppNavigation.kt)
+[Spring Boot API](https://github.com/cjfwls2639/fasting-tracker-v1-backend) · [상태 관리와 실기기 테스트](docs/verification.md) · [화면 전환 코드](app/src/main/java/com/github/cjfwls2639/fastingtracker/navigation/AppNavigation.kt)
 
 **Kotlin · Jetpack Compose · Navigation · Retrofit · OkHttp · DataStore · Credential Manager**
 
@@ -28,24 +28,32 @@
 | 계정을 바꾸는 도중 이전 요청이 완료됐다 | [TokenManager](app/src/main/java/com/github/cjfwls2639/fastingtracker/data/TokenManager.kt)가 요청 당시의 세션과 저장된 세션을 비교합니다. |
 | Google과 이메일 로그인 방법을 함께 쓰고 싶다 | [GoogleLinkDialog](app/src/main/java/com/github/cjfwls2639/fastingtracker/ui/GoogleLinkDialog.kt)와 [InitialPasswordDialog](app/src/main/java/com/github/cjfwls2639/fastingtracker/ui/InitialPasswordDialog.kt)가 기존 로그인 방법에 따라 본인 확인을 안내합니다. |
 
-## 개발 환경과 실행
+## 단위 테스트와 디버그 빌드
 
-Android Studio에서 이 프로젝트를 엽니다. CI는 JDK 21을 사용합니다. compileSdk와 targetSdk는 37, minSdk는 26입니다.
+Android SDK 37을 사용합니다. 최소 지원 버전은 API 26입니다. CI는 JDK 21로 Gradle을 시작하며, [Gradle 데몬 설정](gradle/gradle-daemon-jvm.properties)은 JDK 25를 지정합니다.
+
+서버 주소와 Google 로그인 ID에는 예시 값이 들어 있습니다. 아래 명령은 기존 설정을 유지하고 Firebase 설정 파일이 없을 때만 [빌드용 예시](app/google-services.example.json)를 복사합니다. 예시만으로는 실제 로그인과 서버 동기화를 할 수 없습니다.
+
+```powershell
+if (-not (Test-Path -LiteralPath app/google-services.json)) {
+    Copy-Item -LiteralPath app/google-services.example.json -Destination app/google-services.json
+}
+.\gradlew.bat testDebugUnitTest assembleDebug --no-configuration-cache --no-daemon
+```
+
+디버그 APK는 `app/build/outputs/apk/debug/`에 생성됩니다. 배포용 서명 키는 필요하지 않습니다.
+
+## 본인 서버로 실기기에서 실행하기
 
 1. [app/build.gradle.kts](app/build.gradle.kts)의 debug와 release에 있는 `BASE_URL`을 확인합니다. 개인 테스트에는 자신의 HTTPS API 주소를 사용하고 끝에 `/`를 붙입니다. 앱은 평문 HTTP를 허용하지 않습니다.
 2. 본인 Firebase 프로젝트에서 패키지 `com.github.cjfwls2639.fastingtracker`의 설정을 받아 `app/google-services.json`에 둡니다.
 3. Google 로그인은 해당 빌드에 서명한 인증서의 SHA-1과 패키지를 Android OAuth 클라이언트에 등록합니다. `app/src/main/res/values/google_sign_in.xml`의 `google_web_client_id`와 서버의 `GOOGLE_CLIENT_ID`에 같은 웹 클라이언트 ID를 설정합니다. 앱에 클라이언트 보안 비밀을 넣지 않습니다.
-4. 프로젝트 루트에서 다음 명령으로 단위 테스트와 디버그 빌드를 실행합니다.
-
-```powershell
-.\gradlew.bat testDebugUnitTest --no-configuration-cache --no-daemon
-.\gradlew.bat assembleDebug
-```
-
-디버그 APK는 `app/build/outputs/apk/debug/`에 생성됩니다. 디버그 빌드에는 배포용 서명 키가 필요하지 않습니다.
+4. 위 명령으로 다시 빌드합니다. `app/google-services.json`은 Git에서 제외됩니다. 서버 주소와 로그인 ID를 로컬에서 바꿨다면 커밋 전에 변경 내역을 확인하세요.
 
 ## 배포와 검증
 
-[Android Release 워크플로](.github/workflows/android-release.yml)는 main 푸시 시 단위 테스트와 서명 APK 빌드를 실행하고 GitHub에 사전 릴리스를 생성합니다. 서명에는 `ANDROID_KEYSTORE_BASE64`와 `ANDROID_KEYSTORE_PASSWORD`를 사용합니다. 키 파일은 러너의 임시 경로에서 관리합니다.
+[현재 CI](.github/workflows/android-ci.yml)는 main 푸시와 main 대상 PR에서 예시 설정으로 단위 테스트와 디버그 빌드를 수행합니다. APK는 배포하지 않습니다.
+
+V1 개발 당시에는 [서명 APK 자동 배포 워크플로](docs/android-release.yml)로 GitHub 사전 릴리스를 만들었습니다. GitHub Secrets로 서명 정보를 주입하고 러너의 임시 경로에서 키 파일을 관리했습니다. 이 파일은 개발 과정을 보여 주는 예시입니다.
 
 [실기기 검증 기록](docs/verification.md)에는 계정 전환, 단식 복원, 위젯 초기화, 입력 길이 제한 등 여섯 가지 확인 결과를 정리했습니다. V1은 서버 연결이 필요하며, 위젯은 상태 표시용입니다. Google Play 출시는 진행하지 않았습니다.
